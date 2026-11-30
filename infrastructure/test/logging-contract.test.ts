@@ -29,4 +29,21 @@ describe("backend deployment logging", () => {
     expect(githubWorkflow).not.toMatch(/pull_request/);
     expect(gitlabWorkflow.match(/when: manual/g)).toHaveLength(6);
   });
+
+  it("keeps the Helix script one sh -c block with no single quote inside it", () => {
+    // The ssh step runs on a host whose login shell is fish; the whole script is wrapped in
+    // sh -c '...'. A single quote inside the block (even in a comment, as in "Milano's") ends it
+    // early and fish parses the rest: run 46338258797 failed that way.
+    const start = githubWorkflow.indexOf("sh -c '");
+    expect(start).toBeGreaterThan(-1);
+    const end = githubWorkflow.indexOf("\n            '", start + "sh -c '".length);
+    expect(end).toBeGreaterThan(start);
+    expect(githubWorkflow.slice(start + "sh -c '".length, end)).not.toContain("'");
+  });
+
+  it("publishes the backend on loopback for nginx and on the docker0 gateway for the probe", () => {
+    expect(githubWorkflow).toContain("-p 127.0.0.1:$PORT:$PORT");
+    expect(githubWorkflow).toContain("-p 172.17.0.1:$PORT:$PORT");
+    expect(githubWorkflow).not.toMatch(/-p (0\.0\.0\.0:)?\$PORT:\$PORT/);
+  });
 });

@@ -41,9 +41,8 @@ describe("backend deployment logging", () => {
     expect(githubWorkflow.slice(start + "sh -c '".length, end)).not.toContain("'");
   });
 
-  it("publishes the backend on loopback for nginx and on the docker0 gateway for the probe", () => {
-    expect(githubWorkflow).toContain("-p 127.0.0.1:$PORT:$PORT");
-    expect(githubWorkflow).toContain("-p 172.17.0.1:$PORT:$PORT");
-    expect(githubWorkflow).not.toMatch(/-p (0\.0\.0\.0:)?\$PORT:\$PORT/);
+  it("publishes the backend on loopback only (nginx proxies it; Milano probes the public URL)", () => {
+    const published = githubWorkflow.match(/-p \S+/g) ?? [];
+    expect(published).toEqual(["-p 127.0.0.1:$PORT:$PORT"]);
   });
 });

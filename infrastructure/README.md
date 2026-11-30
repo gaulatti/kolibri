@@ -3,8 +3,8 @@
 Kolibri's backend deploys the way Angelina, Pompeii and Alexandria do (gaulatti/kolibri#19):
 
 - a push to `main` that touches `backend/**` (or the workflow) runs `.github/workflows/backend-deploy.yml` on the Helix runner, which builds the image and pushes `ghcr.io/gaulatti/kolibri:<sha>`;
-- an ssh step on Helix pulls that image, runs `npm run migration:run:prod`, and starts the container `kolibri-backend` on `127.0.0.1:3190`, also published on the docker0 gateway `172.17.0.1:3190` so Milano's blackbox probe can reach it (restart always, bounded local logs), then waits for the image health check (`/health`);
-- nginx on Helix proxies `https://api.kolibri.gaulatti.com` to `127.0.0.1:3190`.
+- an ssh step on Helix pulls that image, runs `npm run migration:run:prod`, and starts the container `kolibri-backend` on `127.0.0.1:3190` only (restart always, bounded local logs), then waits for the image health check (`/health`);
+- nginx on Helix proxies `https://api.kolibri.gaulatti.com` to `127.0.0.1:3190`, and Milano probes that public `/health` (gaulatti/milano 050ed26).
 
 No ECR, AWS key pair or CloudFormation stack is needed to deploy. The CDK application in this directory (`lib/`, `bin/`) is no longer part of the deploy path; it is kept only until its remaining resources (Cognito, the S3 buckets, the frontend hosting) are moved or retired in their own tickets.
 

@@ -103,8 +103,11 @@ jobs:
             docker stop "$NAME" || true
             docker rm "$NAME" || true
 
+            # 127.0.0.1 serves nginx; 172.17.0.1 (the docker0 gateway, which host.docker.internal
+            # resolves to) lets Milano's blackbox probe reach /health from its container. Neither is public.
             docker run -d --name "$NAME" \
               -p 127.0.0.1:$PORT:$PORT \
+              -p 172.17.0.1:$PORT:$PORT \
               $COMMON \
               -e PORT=$PORT \
               --restart=always \

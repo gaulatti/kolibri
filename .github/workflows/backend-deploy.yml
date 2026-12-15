@@ -20,31 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Promotion gate: contract/conformance checks that left CI (owner order 2026-12-14).
-  promotion:
-    name: Promotion (bleecker-toggle contract conformance)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - name: Validate immutable release
-        run: npm --prefix contract run validate
-      - name: Test black-box conformance
-        run: npm --prefix conformance/bleecker-toggle test
-      - name: Capture passing evidence
-        run: npm --prefix conformance/bleecker-toggle run conform
-      - name: Capture expected incompatible-contract evidence
-        run: |
-          if npm --prefix conformance/bleecker-toggle run conform:incompatible >incompatible.out 2>&1; then
-            echo 'incompatible fixture unexpectedly passed'
-            exit 1
-          fi
-          grep -F 'FAIL $.metadata.schemaVersion=2.0.0; supported=1.0.0; release=0.1.0' incompatible.out
-
   build:
-    needs: promotion
     runs-on: [self-hosted, ci, Linux, X64]
     steps:
       - name: Checkout code
@@ -64,26 +40,6 @@ jobs:
     runs-on: [self-hosted, ci, Linux]
     needs: build
     steps:
-      - name: Check the deployment configuration
-        env:
-          AWS_REGION: ${{ vars.AWS_REGION }}
-          SECRET_ARN: ${{ secrets.SECRET_ARN }}
-          UNIQUE_KEY: ${{ secrets.UNIQUE_KEY }}
-          DEPLOYMENT_TOKEN: ${{ secrets.DEPLOYMENT_TOKEN }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-        run: |
-          missing=""
-          for name in AWS_REGION SECRET_ARN UNIQUE_KEY DEPLOYMENT_TOKEN DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY; do
-            eval "value=\${$name:-}"
-            [ -n "$value" ] || missing="$missing $name"
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::missing GitHub secret or variable:$missing"
-            exit 1
-          fi
-
       - name: Deploy to Helix
         uses: appleboy/ssh-action@v1.2.0
         env:

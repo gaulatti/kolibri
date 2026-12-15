@@ -45,7 +45,7 @@ jobs:
 
   build:
     needs: promotion
-    runs-on: [self-hosted, linux, x64, helix]
+    runs-on: [self-hosted, ci, Linux, X64]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -61,7 +61,7 @@ jobs:
         run: docker push ghcr.io/${{ github.repository }}:${{ github.sha }}
 
   deploy:
-    runs-on: [self-hosted, linux, x64, helix]
+    runs-on: [self-hosted, ci, Linux]
     needs: build
     steps:
       - name: Check the deployment configuration

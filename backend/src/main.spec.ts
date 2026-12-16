@@ -25,8 +25,14 @@ describe('bootstrap', () => {
     create.mockResolvedValue(app);
     applyProductionEnvironment.mockResolvedValue(undefined);
     app.listen.mockResolvedValue(undefined);
-    delete process.env.CORS_ALLOWED_ORIGINS;
+    process.env.CORS_ALLOWED_ORIGINS = 'https://frontend.example';
     delete process.env.PORT;
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
+    jest.restoreAllMocks();
   });
 
   afterAll(() => {
@@ -41,21 +47,31 @@ describe('bootstrap', () => {
     await new Promise((resolve) => setImmediate(resolve));
   }
 
-  it('uses the documented default origins and port 3000', async () => {
+  it('uses the configured origin and port 3000 when PORT is unset', async () => {
     await boot();
     expect(create).toHaveBeenCalledTimes(1);
     expect(app.useGlobalPipes).toHaveBeenCalledTimes(1);
     expect(app.enableCors).toHaveBeenCalledWith(
       expect.objectContaining({
-        origin: [
-          'https://kolibri.dev',
-          'http://localhost:5173',
-          'http://localhost:5188',
-        ],
+        origin: ['https://frontend.example'],
         allowedHeaders: ['Authorization', 'Content-Type'],
       }),
     );
     expect(app.listen).toHaveBeenCalledWith(3000);
+  });
+
+  it('refuses to start without a configured frontend origin', async () => {
+    for (const value of [undefined, '', ' , ']) {
+      jest.clearAllMocks();
+      process.exitCode = undefined;
+      if (value === undefined) delete process.env.CORS_ALLOWED_ORIGINS;
+      else process.env.CORS_ALLOWED_ORIGINS = value;
+      await boot();
+      expect(create).not.toHaveBeenCalled();
+      expect(app.enableCors).not.toHaveBeenCalled();
+      expect(app.listen).not.toHaveBeenCalled();
+      expect(process.exitCode).toBe(1);
+    }
   });
 
   it('applies the production settings before the application is created', async () => {

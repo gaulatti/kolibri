@@ -7,15 +7,16 @@ import { createGlobalValidationPipe } from './common/validation/global-validatio
 async function bootstrap(): Promise<void> {
   // Production settings come from the secret envelope before any module reads the environment.
   await applyProductionEnvironment();
-  const app = await NestFactory.create(AppModule);
-  app.useGlobalPipes(createGlobalValidationPipe());
-  const allowedOrigins = (
-    process.env.CORS_ALLOWED_ORIGINS ||
-    'https://kolibri.dev,http://localhost:5173,http://localhost:5188'
-  )
+  const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS ?? '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+  if (allowedOrigins.length === 0) {
+    // No default origin: the frontend origin must be configured (envelope in production, .env locally).
+    throw new Error('CORS_ALLOWED_ORIGINS must list at least one frontend origin');
+  }
+  const app = await NestFactory.create(AppModule);
+  app.useGlobalPipes(createGlobalValidationPipe());
   app.enableCors({
     origin: allowedOrigins,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -25,4 +26,7 @@ async function bootstrap(): Promise<void> {
   await app.listen(Number(process.env.PORT) || 3000);
 }
 
-void bootstrap();
+void bootstrap().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});

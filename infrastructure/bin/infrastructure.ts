@@ -14,6 +14,7 @@ new InfrastructureStack(app, INFRASTRUCTURE_STACK_NAME, {
   googleOAuthClientSecret: requiredEnvironment('GOOGLE_OAUTH_CLIENT_SECRET'),
   hostedZoneId: requiredEnvironment('KOLIBRI_HOSTED_ZONE_ID'),
   kolibriSubdomain: requiredEnvironment('KOLIBRI_SUBDOMAIN'),
+  includeLocalDevClient: process.env.KOLIBRI_INCLUDE_LOCAL_DEV_CLIENT?.trim() === 'true',
   env: {
     region: INFRASTRUCTURE_REGION,
   },

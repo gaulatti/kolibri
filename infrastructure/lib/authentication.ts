@@ -4,6 +4,7 @@ import { Construct } from 'constructs';
 
 export interface AuthenticationResources {
   readonly hostedDomainUrl: string;
+  readonly localDevUserPoolClient?: cognito.UserPoolClient;
   readonly userPool: cognito.UserPool;
   readonly userPoolClient: cognito.UserPoolClient;
   readonly userPoolDomain: cognito.UserPoolDomain;
@@ -14,8 +15,18 @@ export interface AuthenticationProps {
   readonly frontendLogoutUrl: string;
   readonly googleOAuthClientId: string;
   readonly googleOAuthClientSecret: string;
+  readonly includeLocalDevClient?: boolean;
   readonly kolibriSubdomain: string;
 }
+
+const LOCAL_DEV_CALLBACK_URLS = [
+  'http://localhost:5173/auth/callback',
+  'http://localhost:5188/auth/callback',
+];
+const LOCAL_DEV_LOGOUT_URLS = [
+  'http://localhost:5173/sign-in?signedOut=1',
+  'http://localhost:5188/sign-in?signedOut=1',
+];
 
 export function createAuthentication(scope: Construct, props: AuthenticationProps): AuthenticationResources {
   const stack = cdk.Stack.of(scope);
@@ -42,24 +53,45 @@ export function createAuthentication(scope: Construct, props: AuthenticationProp
       fullname: cognito.ProviderAttribute.GOOGLE_NAME
     }
   });
-  const userPoolClient = userPool.addClient('FrontendAppClient', {
+  const userPoolClient = addAppClient(userPool, 'FrontendAppClient', {
+    callbackUrls: [props.frontendCallbackUrl],
+    logoutUrls: [props.frontendLogoutUrl],
+  });
+  userPoolClient.node.addDependency(googleProvider);
+  let localDevUserPoolClient: cognito.UserPoolClient | undefined;
+  if (props.includeLocalDevClient) {
+    localDevUserPoolClient = addAppClient(userPool, 'LocalDevAppClient', {
+      callbackUrls: LOCAL_DEV_CALLBACK_URLS,
+      logoutUrls: LOCAL_DEV_LOGOUT_URLS,
+    });
+    localDevUserPoolClient.node.addDependency(googleProvider);
+  }
+  const userPoolDomain = userPool.addDomain('HostedDomain', {
+    cognitoDomain: { domainPrefix: cognitoDomainPrefix }
+  });
+
+  return {
+    hostedDomainUrl: userPoolDomain.baseUrl(),
+    localDevUserPoolClient,
+    userPool,
+    userPoolClient,
+    userPoolDomain,
+  };
+}
+
+function addAppClient(
+  userPool: cognito.UserPool,
+  id: string,
+  urls: { callbackUrls: string[]; logoutUrls: string[] },
+): cognito.UserPoolClient {
+  return userPool.addClient(id, {
     authFlows: { userSrp: true },
     disableOAuth: false,
     enableTokenRevocation: true,
     generateSecret: false,
     oAuth: {
-      callbackUrls: [
-        props.frontendCallbackUrl,
-        'http://localhost:5173/auth/callback',
-        'http://localhost:5188/auth/callback',
-        'https://kolibri.dev/auth/callback'
-      ],
-      logoutUrls: [
-        props.frontendLogoutUrl,
-        'http://localhost:5173/sign-in?signedOut=1',
-        'http://localhost:5188/sign-in?signedOut=1',
-        'https://kolibri.dev/sign-in?signedOut=1'
-      ],
+      callbackUrls: urls.callbackUrls,
+      logoutUrls: urls.logoutUrls,
       flows: { authorizationCodeGrant: true },
       scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE]
     },
@@ -69,15 +101,4 @@ export function createAuthentication(scope: Construct, props: AuthenticationProp
     idTokenValidity: cdk.Duration.hours(1),
     refreshTokenValidity: cdk.Duration.days(30)
   });
-  userPoolClient.node.addDependency(googleProvider);
-  const userPoolDomain = userPool.addDomain('HostedDomain', {
-    cognitoDomain: { domainPrefix: cognitoDomainPrefix }
-  });
-
-  return {
-    hostedDomainUrl: userPoolDomain.baseUrl(),
-    userPool,
-    userPoolClient,
-    userPoolDomain,
-  };
 }

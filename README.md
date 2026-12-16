@@ -59,7 +59,7 @@ docker compose config
 docker compose up --build --watch
 ```
 
-Local nginx exposes the frontend at `https://kolibri.dev`, the API at `https://api.kolibri.dev`, and the public health endpoint at `https://api.kolibri.dev/health`. Compose publishes ports `5188` and `3188` only as nginx upstreams. PostgreSQL migrations run before the API process, and the frontend waits for the backend health check.
+Local nginx, if you use it, exposes the frontend and API on a domain you configure (for example `https://app.example.test` and `https://api.example.test`; the former `kolibri.dev` default was removed because the project does not control that domain). Set `KOLIBRI_FRONTEND_URL` to match. Compose publishes ports `5188` and `3188` only as nginx upstreams. PostgreSQL migrations run before the API process, and the frontend waits for the backend health check.
 
 Compose Watch synchronizes backend `src/` and frontend `app/` or `public/` changes into their development containers. Nest and React Router then reload automatically. Changes to package manifests, Dockerfiles, or framework configuration rebuild only the affected service. Stop the stack with `Ctrl+C`, or run `docker compose down` if it was started in the background.
 

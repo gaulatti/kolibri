@@ -12,6 +12,7 @@ export interface StorageResources {
 
 export interface StorageProps {
   readonly frontendUrl: string;
+  readonly includeLocalDevClient?: boolean;
   readonly stackNamespace: string;
 }
 
@@ -40,9 +41,9 @@ export function createStorage(
         allowedMethods: [s3.HttpMethods.GET],
         allowedOrigins: [
           props.frontendUrl,
-          "http://localhost:5173",
-          "http://localhost:5188",
-          "https://kolibri.dev",
+          ...(props.includeLocalDevClient
+            ? ["http://localhost:5173", "http://localhost:5188"]
+            : []),
         ],
         exposedHeaders: ["Content-Disposition", "Content-Type"],
         maxAge: 300,

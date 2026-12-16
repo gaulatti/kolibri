@@ -47,6 +47,12 @@ In production the entry is authoritative: `postgresql`, `storage` and `npm` are 
 
 `docker logs kolibri-backend` shows the application log; a failed migration fails the workflow before the running container is replaced. Rolling forward is the only path: fix the cause and push.
 
+## Cognito app clients
+
+The production `FrontendAppClient` accepts only the frontend callback and logout URLs (`https://<fqdn>/auth/callback` and `https://<fqdn>/sign-in?signedOut=1`). Nothing in it points at localhost or any other domain.
+
+Local sign-in uses a separate `LocalDevAppClient` with localhost-only URLs (`localhost:5173` and `localhost:5188`). It is created only when the stack prop `includeLocalDevClient` is true; `bin/infrastructure.ts` sets that from `KOLIBRI_INCLUDE_LOCAL_DEV_CLIENT=true`. The production deploy leaves it unset (false). The same flag adds the localhost origins to the frontend bucket's CORS rules.
+
 ## Legacy CDK application
 
 The sections below this line described the CDK-based production runbook and no longer apply to the backend deploy. See `docs/operations.md` for the platform topology that remains (Cognito, S3, CloudFront).

@@ -12,6 +12,8 @@ export interface InfrastructureStackProps extends cdk.StackProps {
   readonly googleOAuthClientId: string;
   readonly googleOAuthClientSecret: string;
   readonly hostedZoneId: string;
+  /** Adds the LocalDevAppClient (localhost URLs only) and localhost CORS origins. Production leaves it false. */
+  readonly includeLocalDevClient?: boolean;
   readonly kolibriSubdomain: string;
 }
 
@@ -35,6 +37,7 @@ export class InfrastructureStack extends cdk.Stack {
 
     const storage = createStorage(this, {
       frontendUrl: configuration.frontendUrl,
+      includeLocalDevClient: props.includeLocalDevClient ?? false,
       stackNamespace,
     });
     const frontendHosting = createFrontendHosting(this, {
@@ -49,6 +52,7 @@ export class InfrastructureStack extends cdk.Stack {
       frontendLogoutUrl: configuration.frontendLogoutUrl,
       googleOAuthClientId: props.googleOAuthClientId,
       googleOAuthClientSecret: props.googleOAuthClientSecret,
+      includeLocalDevClient: props.includeLocalDevClient ?? false,
       kolibriSubdomain: configuration.kolibriSubdomain,
     });
     const compute = createComputeResources(this, stackNamespace);

@@ -31,7 +31,7 @@ Only these public values belong in the frontend file:
 
 | Variable                 | Local example                                                 | Production source                            |
 | ------------------------ | ------------------------------------------------------------- | -------------------------------------------- |
-| `VITE_API_BASE_URL`      | `https://api.kolibri.dev`                                     | Public HTTPS URL of the on-premises backend. |
+| `VITE_API_BASE_URL`      | `http://localhost:3188`                                       | Public HTTPS URL of the on-premises backend. |
 | `VITE_COGNITO_DOMAIN`    | `https://kolibri-ACCOUNT_ID.auth.us-east-1.amazoncognito.com` | `FrontendCognitoDomain` CDK output.          |
 | `VITE_COGNITO_CLIENT_ID` | Public Cognito app-client ID                                  | `FrontendCognitoClientId` CDK output.        |
 
@@ -74,9 +74,11 @@ npm ci
 npm run dev
 ```
 
-The standalone development server defaults to `http://localhost:5173`. Local
-nginx exposes the Compose services at `https://kolibri.dev` and
-`https://api.kolibri.dev`; ports `5188` and `3188` are nginx upstreams only.
+The standalone development server defaults to `http://localhost:5173`. Set
+`KOLIBRI_FRONTEND_URL` to the origin you serve the frontend from (for example
+the nginx origin); the dev server accepts only that host and fails to start
+when it is unset. Local nginx exposes the Compose services at your own
+domain; ports `5188` and `3188` are nginx upstreams only.
 
 Before publishing:
 

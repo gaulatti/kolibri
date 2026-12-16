@@ -25,7 +25,7 @@ Recommended local tools:
 - a Google Cloud OAuth web client;
 - PostgreSQL reachable from the on-premises backend host;
 - local nginx and a trusted wildcard development certificate when using
-  `https://kolibri.dev` and `https://api.kolibri.dev`.
+  your configured local frontend and API domains.
 
 ### Node.js runtime and dependency audit
 
@@ -130,13 +130,14 @@ Local services:
 | Service    | Compose upstream               | Canonical nginx URL              |
 | ---------- | ------------------------------ | -------------------------------- |
 | PostgreSQL | internal `postgres:5432`       | Not exposed through nginx.       |
-| Frontend   | `http://localhost:5188`        | `https://kolibri.dev`            |
-| Backend    | `http://localhost:3188`        | `https://api.kolibri.dev`        |
-| Health     | `http://localhost:3188/health` | `https://api.kolibri.dev/health` |
+| Frontend   | `http://localhost:5188`        | your frontend domain          |
+| Backend    | `http://localhost:3188`        | your API domain           |
+| Health     | `http://localhost:3188/health` | your API domain + `/health` |
 
-The local nginx configuration must proxy `kolibri.dev` to `5188` and
-`api.kolibri.dev` to `3188`, preserve request headers, and use the existing
-trusted wildcard development certificate. Vite must allow `kolibri.dev`.
+The local nginx configuration must proxy your frontend domain to `5188` and
+your API domain to `3188`, preserve request headers, and use a trusted
+development certificate. The `kolibri.dev` default was removed; Vite allows the
+host from `KOLIBRI_FRONTEND_URL`.
 
 ### Local persistence
 
@@ -399,20 +400,25 @@ retention windows.
 - Confirm frontend/client ID and backend/client ID are the same CDK output.
 - Confirm Cognito callback/logout URLs exactly match the browser origin.
 - Confirm Google authorizes Cognito `/oauth2/idpresponse`.
-- Do not configure localhost callback paths for a deployed frontend.
+- Do not configure localhost callback paths for a deployed frontend. The
+  production app client takes only the frontend callback and logout URLs; the
+  localhost URLs live in a separate `LocalDevAppClient` created only when the
+  stack sets `includeLocalDevClient` (`KOLIBRI_INCLUDE_LOCAL_DEV_CLIENT=true`).
 - Clear stale site data after changing Cognito pools/clients.
 
 ### Mixed-content or CORS failure locally
 
-- `VITE_API_BASE_URL` must be `https://api.kolibri.dev`, not an HTTP localhost
-  URL, when the page is HTTPS.
-- Add `https://kolibri.dev` to backend CORS origins.
+- `VITE_API_BASE_URL` must be the HTTPS API origin, not an HTTP localhost URL,
+  when the page is HTTPS.
+- Add the nginx frontend origin to backend `CORS_ALLOWED_ORIGINS`. The backend
+  has no default origin and refuses to start without one.
 - Confirm nginx proxies both hosts to the correct non-colliding ports.
 
 ### Host change blocked by Vite
 
-Confirm `kolibri.dev` remains in Vite `server.allowedHosts` and restart/rebuild
-the frontend container after framework-config changes.
+Confirm `KOLIBRI_FRONTEND_URL` names the served frontend origin; Vite
+`server.allowedHosts` is derived from it. Restart the dev server after changing
+it.
 
 ### Source edit has no effect in Docker
 

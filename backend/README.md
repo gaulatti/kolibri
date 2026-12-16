@@ -82,8 +82,8 @@ docker compose config
 docker compose up --build --watch
 ```
 
-The API is available at `https://api.kolibri.dev`, and its public health endpoint
-is `https://api.kolibri.dev/health`. Compose publishes port `3188` only as the
+The API is available at your configured local nginx domain (for example `https://api.example.test`), and its public health endpoint
+is `/health` on that domain. Compose publishes port `3188` only as the
 local nginx upstream. PostgreSQL stores all application records in the
 `postgres-data` volume. SQLite files under `/app/data` substitute only for the
 two Secrets Manager documents: `system-configuration.sqlite` for system runtime

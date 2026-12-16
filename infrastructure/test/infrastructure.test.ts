@@ -29,15 +29,9 @@ describe("Kolibri infrastructure", () => {
       AllowedOAuthFlows: ["code"],
       AllowedOAuthFlowsUserPoolClient: true,
       AllowedOAuthScopes: Match.arrayWith(["openid", "email", "profile"]),
-      CallbackURLs: Match.arrayWith([
-        "https://kolibri.example.com/auth/callback",
-        "http://localhost:5173/auth/callback",
-      ]),
+      CallbackURLs: ["https://kolibri.example.com/auth/callback"],
       GenerateSecret: false,
-      LogoutURLs: Match.arrayWith([
-        "https://kolibri.example.com/sign-in?signedOut=1",
-        "http://localhost:5173/sign-in?signedOut=1",
-      ]),
+      LogoutURLs: ["https://kolibri.example.com/sign-in?signedOut=1"],
       SupportedIdentityProviders: ["Google"],
     });
     template.hasResourceProperties("AWS::Cognito::UserPoolIdentityProvider", {
@@ -281,6 +275,79 @@ describe("Kolibri infrastructure", () => {
     expect(outputs).not.toContain("clientSecret");
     expect(outputs).not.toContain("GoogleOAuthClientSecret");
     expect(outputs).not.toContain("SecretValue");
+  });
+});
+
+function synthesizeWith(overrides: { includeLocalDevClient?: boolean }): Template {
+  const app = new cdk.App();
+  const stack = new InfrastructureStack(app, "ClientUrlStack", {
+    domainName: "example.com",
+    env: { account: "111111111111", region: "us-east-1" },
+    googleOAuthClientId: "test-google-client-id",
+    googleOAuthClientSecret: "test-google-client-secret",
+    hostedZoneId: "Z1111111111111",
+    kolibriSubdomain: "kolibri",
+    ...overrides,
+  });
+  return Template.fromStack(stack);
+}
+
+function appClients(template: Template): Array<{ id: string; properties: Record<string, unknown> }> {
+  return Object.entries(template.findResources("AWS::Cognito::UserPoolClient")).map(
+    ([id, resource]) => ({ id, properties: resource.Properties }),
+  );
+}
+
+describe("Kolibri Cognito app client URLs", () => {
+  it("gives the production client exactly one https callback and logout URL, equal to the props", () => {
+    const template = synthesizeWith({});
+    const clients = appClients(template);
+    expect(clients).toHaveLength(1);
+    const production = clients[0].properties;
+    expect(production.CallbackURLs).toEqual(["https://kolibri.example.com/auth/callback"]);
+    expect(production.LogoutURLs).toEqual(["https://kolibri.example.com/sign-in?signedOut=1"]);
+    for (const url of [...(production.CallbackURLs as string[]), ...(production.LogoutURLs as string[])]) {
+      expect(url).toMatch(/^https:\/\/kolibri\.example\.com\//);
+      expect(url).not.toContain("localhost");
+    }
+    expect(JSON.stringify(production)).not.toContain("localhost");
+  });
+
+  it("creates no local development client and no localhost CORS origin by default", () => {
+    const template = synthesizeWith({});
+    expect(JSON.stringify(template.toJSON())).not.toContain("localhost");
+    const buckets = Object.values(template.findResources("AWS::S3::Bucket"));
+    const origins = buckets.flatMap((bucket) =>
+      ((bucket.Properties.CorsConfiguration?.CorsRules ?? []) as Array<{ AllowedOrigins: string[] }>)
+        .flatMap((rule) => rule.AllowedOrigins),
+    );
+    expect(origins).toEqual(["https://kolibri.example.com"]);
+  });
+
+  it("adds a separate localhost-only LocalDevAppClient when includeLocalDevClient is true", () => {
+    const template = synthesizeWith({ includeLocalDevClient: true });
+    const clients = appClients(template);
+    expect(clients).toHaveLength(2);
+    const production = clients.find((client) => client.id.includes("FrontendAppClient"));
+    const localDev = clients.find((client) => client.id.includes("LocalDevAppClient"));
+    expect(production?.properties.CallbackURLs).toEqual(["https://kolibri.example.com/auth/callback"]);
+    expect(production?.properties.LogoutURLs).toEqual(["https://kolibri.example.com/sign-in?signedOut=1"]);
+    expect(localDev?.properties.CallbackURLs).toEqual([
+      "http://localhost:5173/auth/callback",
+      "http://localhost:5188/auth/callback",
+    ]);
+    expect(localDev?.properties.LogoutURLs).toEqual([
+      "http://localhost:5173/sign-in?signedOut=1",
+      "http://localhost:5188/sign-in?signedOut=1",
+    ]);
+    const buckets = Object.values(template.findResources("AWS::S3::Bucket"));
+    const origins = buckets.flatMap((bucket) =>
+      ((bucket.Properties.CorsConfiguration?.CorsRules ?? []) as Array<{ AllowedOrigins: string[] }>)
+        .flatMap((rule) => rule.AllowedOrigins),
+    );
+    expect(origins).toEqual(
+      expect.arrayContaining(["https://kolibri.example.com", "http://localhost:5173", "http://localhost:5188"]),
+    );
   });
 });
 

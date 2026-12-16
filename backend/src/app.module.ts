@@ -8,6 +8,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { FigmaImporterModule } from './figma-importer/figma-importer.module';
 import { ExportersModule } from './exporters/exporters.module';
 import { GenerationModule } from './generation/generation.module';
+import { McpModule } from './mcp/mcp.module';
 import { PackageAssemblerModule } from './package-assembler/package-assembler.module';
 import { PersistenceModule } from './persistence/persistence.module';
 import { ReportsModule } from './reports/reports.module';
@@ -26,6 +27,7 @@ import { ReportsModule } from './reports/reports.module';
     DesignSystemsModule,
     DashboardModule,
     ReportsModule,
+    McpModule,
   ],
 })
 export class AppModule {}

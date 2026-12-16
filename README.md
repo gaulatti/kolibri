@@ -27,6 +27,7 @@ Start with the system documentation:
 | [`docs/bleecker-toggle-conformance.md`](docs/bleecker-toggle-conformance.md) | Black-box Bleecker toggle-family proof, expected semantic output, portability decision, and consumer-owned boundaries. |
 | [`docs/figma-compatibility-prompt.md`](docs/figma-compatibility-prompt.md) | Canonical copy-ready Figma inventory, audit, repair, and validation prompt required before generation.                                                                        |
 | [`docs/operations.md`](docs/operations.md)                   | Configuration, local runtime, AWS/IAM, CI/CD, deployment behavior, smoke tests, backups, and troubleshooting.                                                                                |
+| [`docs/mcp.md`](docs/mcp.md)                                 | Kolibri MCP server at `POST /mcp`: connecting through OAuth, tool and permission table, write rules, and metrics.                                                                            |
 | [`backend/README.md`](backend/README.md)                     | Backend architecture, authenticated generation flow, migrations, runtime variables, secrets, and local execution.                                                                            |
 | [`frontend/README.md`](frontend/README.md)                   | Public browser configuration, local development, Cognito callback ownership, and static publishing.                                                                                          |
 | [`infrastructure/README.md`](infrastructure/README.md)       | Complete deployment runbook: Google OAuth, CDK, production PostgreSQL, grants, system-secret JSON, IAM identities, on-premises host, GitHub/GitLab variables, deployment, and smoke testing. |
@@ -69,3 +70,7 @@ To exercise the production runtime-configuration and artifact providers while re
 Infrastructure deployment configuration remains separate: copy `infrastructure/.env.example` to `infrastructure/.env` only when running CDK commands from that directory. There is intentionally no root environment template.
 
 Infrastructure bootstrap, deployment, runtime permissions, and frontend publishing instructions are in `infrastructure/README.md`.
+
+## Kolibri MCP server
+
+The backend serves a stateless Model Context Protocol server at `POST /mcp`. It offers three read tools and one dry-run-by-default generation tool, and signs clients in through an OAuth proxy backed by Pompeii personal access tokens. Connecting, the tool and permission table, write rules and metrics are described in [`docs/mcp.md`](docs/mcp.md).

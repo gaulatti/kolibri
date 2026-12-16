@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { readFile } from 'node:fs/promises';
+import { KolibriMetrics } from '../../metrics/kolibri-metrics';
 import { sanitizeLogText } from '../../observability/safe-error';
 import type { FigmaFile, FigmaImageAsset } from './figma.types';
 
@@ -30,8 +31,10 @@ export class FigmaRequestError extends Error {
 
 @Injectable()
 export class FigmaClient {
+  constructor(private readonly metrics: KolibriMetrics) {}
+
   async loadFile(fileKey: string, token: string): Promise<FigmaFile> {
-    const response = await fetch(
+    const response = await this.fetchFigma(
       `https://api.figma.com/v1/files/${encodeURIComponent(fileKey)}?geometry=paths`,
       {
         headers: { 'X-Figma-Token': token },
@@ -93,6 +96,22 @@ export class FigmaClient {
     );
   }
 
+  /** Every request sent to Figma passes here so kolibri_figma_requests_total counts each attempt. */
+  private async fetchFigma(
+    input: string,
+    init?: RequestInit,
+  ): Promise<Response> {
+    let response: Response;
+    try {
+      response = await fetch(input, init);
+    } catch (error) {
+      this.metrics.recordFigmaRequest('failed');
+      throw error;
+    }
+    this.metrics.recordFigmaRequest(response.ok ? 'succeeded' : 'failed');
+    return response;
+  }
+
   private async fetchWithRetry(
     input: string,
     init?: RequestInit,
@@ -100,7 +119,7 @@ export class FigmaClient {
     const attempts = 3;
     for (let attempt = 1; ; attempt += 1) {
       try {
-        const response = await fetch(input, {
+        const response = await this.fetchFigma(input, {
           ...init,
           signal: AbortSignal.timeout(FIGMA_REQUEST_TIMEOUT_MS),
         });

@@ -12,6 +12,7 @@ import {
 } from '../persistence/entities';
 import type { DesignSystemSecretsService } from '../secrets/design-system-secrets.service';
 import type { GenerationStorage } from '../storage/generation-storage';
+import { KolibriMetrics } from '../metrics/kolibri-metrics';
 import type { GenerationEventsService } from './generation-events.service';
 import { GenerationService } from './generation.service';
 import { GENERATION_PHASES } from './generation.types';
@@ -96,10 +97,12 @@ describe('GenerationService', () => {
   let scheduledTask: (() => Promise<void>) | undefined;
   let run: GenerationRun;
   let service: GenerationService;
+  let metrics: KolibriMetrics;
 
   beforeEach(() => {
     jest.clearAllMocks();
     scheduledTask = undefined;
+    metrics = new KolibriMetrics();
     run = generationRun();
     designFindOne.mockResolvedValue(run.designSystem);
     designSave.mockImplementation((value: DesignSystem) =>
@@ -213,6 +216,7 @@ describe('GenerationService', () => {
           scheduledTask = task;
         },
       },
+      metrics,
     );
   });
 
@@ -262,6 +266,9 @@ describe('GenerationService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(runSave).not.toHaveBeenCalled();
     expect(scheduledTask).toBeUndefined();
+    expect(metrics.render()).toContain(
+      'kolibri_generation_runs_total{result="rejected"} 1',
+    );
   });
 
   it('retrieves the secret internally and persists successful transitions', async () => {
@@ -327,6 +334,13 @@ describe('GenerationService', () => {
       GENERATION_PHASES.COMPLETED,
     ]);
     expect(JSON.stringify(queued)).not.toContain('super-secret-figma-token');
+    expect(metrics.render()).toContain(
+      'kolibri_generation_runs_total{result="succeeded"} 1',
+    );
+    expect(metrics.render()).toContain('kolibri_generation_runs_active 0');
+    expect(metrics.render()).toContain(
+      'kolibri_generation_run_duration_seconds_count 1',
+    );
     expect(recordEvent).toHaveBeenCalledWith(
       runId,
       GENERATION_PHASES.DIAGNOSTIC_ERROR,
@@ -351,6 +365,10 @@ describe('GenerationService', () => {
     );
     expect(run.failureSummary).not.toContain('super-secret-figma-token');
     expect(run.errorCount).toBe(1);
+    expect(metrics.render()).toContain(
+      'kolibri_generation_runs_total{result="failed"} 1',
+    );
+    expect(metrics.render()).toContain('kolibri_generation_runs_active 0');
     expect(recordEvent).toHaveBeenCalledWith(
       runId,
       GENERATION_PHASES.DIAGNOSTIC_ERROR,
@@ -435,6 +453,9 @@ describe('GenerationService', () => {
     await expect(service.queue(owner, designSystemId)).rejects.toMatchObject({
       status: 503,
     });
+    expect(metrics.render()).toContain(
+      'kolibri_generation_runs_total{result="rejected"} 1',
+    );
     expect(loggerError).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'generation_version_reservation_failed',

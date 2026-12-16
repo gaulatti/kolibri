@@ -20,8 +20,10 @@ jest.mock('./config/production-environment', () => ({
 
 describe('bootstrap', () => {
   const saved = { ...process.env };
+  const metricsRegistry = { recordHttpRequest: jest.fn() };
   const app = {
     use: jest.fn(),
+    get: jest.fn(() => metricsRegistry),
     useGlobalPipes: jest.fn(),
     enableCors: jest.fn(),
     listen: jest.fn().mockResolvedValue(undefined),
@@ -57,7 +59,9 @@ describe('bootstrap', () => {
   it('uses the configured origin and port 3000 when PORT is unset', async () => {
     await boot();
     expect(create).toHaveBeenCalledTimes(1);
+    expect(app.get).toHaveBeenCalledWith(expect.any(Function));
     expect(app.use).toHaveBeenCalledWith(helmetMiddleware);
+    expect(app.use).toHaveBeenCalledTimes(2);
     expect(app.useGlobalPipes).toHaveBeenCalledTimes(1);
     expect(app.enableCors).toHaveBeenCalledWith(
       expect.objectContaining({

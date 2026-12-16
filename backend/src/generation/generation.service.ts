@@ -14,6 +14,10 @@ import { In, LessThan, type Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { FigmaClient } from '../clients/figma/figma.client';
 import { CssExporterService } from '../css-exporter/css-exporter.service';
+import {
+  type GenerationRunResult,
+  KolibriMetrics,
+} from '../metrics/kolibri-metrics';
 import { ReactExporterService } from '../exporters/react/react-exporter.service';
 import { FigmaImporterService } from '../figma-importer/figma-importer.service';
 import type { Diagnostic } from '../figma-importer/figma-importer.types';
@@ -89,6 +93,7 @@ export class GenerationService implements OnApplicationBootstrap {
     private readonly storage: GenerationStorage,
     @Inject(GENERATION_TASK_SCHEDULER)
     private readonly scheduler: GenerationTaskScheduler,
+    private readonly metrics: KolibriMetrics,
   ) {}
 
   async queue(
@@ -99,9 +104,13 @@ export class GenerationService implements OnApplicationBootstrap {
     const designSystem = await this.designSystems.findOne({
       where: { id: designSystemId, ownerId: user.userReferenceId },
     });
-    if (!designSystem) throw new NotFoundException('Design system not found');
+    if (!designSystem) {
+      this.metrics.recordGenerationRun('rejected');
+      throw new NotFoundException('Design system not found');
+    }
     const runtime = await this.secrets.getRuntimeConfiguration(designSystem.id);
     if (publishToNpm && !runtime.npm?.token) {
+      this.metrics.recordGenerationRun('rejected');
       throw new BadRequestException(
         'npm publishing is not configured for this design system',
       );
@@ -167,6 +176,7 @@ export class GenerationService implements OnApplicationBootstrap {
         designSystemId: designSystem.id,
         ...safeErrorMetadata(error, runtimeRedactions(runtime)),
       });
+      this.metrics.recordGenerationRun('rejected');
       throw new ServiceUnavailableException(
         'The package version could not be reserved',
       );
@@ -302,6 +312,8 @@ export class GenerationService implements OnApplicationBootstrap {
     });
     if (!run) return;
     let operation = 'starting';
+    const processStartedAt = performance.now();
+    this.metrics.generationRunStarted();
 
     try {
       run.status = GenerationRunStatus.RUNNING;
@@ -475,6 +487,7 @@ export class GenerationService implements OnApplicationBootstrap {
           ? `Generation completed and ${run.packageName}@${run.packageVersion} was published.`
           : 'Generation completed successfully.',
       );
+      this.recordRunOutcome('succeeded', processStartedAt);
     } catch (error) {
       this.logger.error({
         event: 'generation_failed',
@@ -498,7 +511,20 @@ export class GenerationService implements OnApplicationBootstrap {
         GENERATION_PHASES.FAILED,
         SAFE_FAILURE_SUMMARY,
       );
+      this.recordRunOutcome('failed', processStartedAt);
+    } finally {
+      this.metrics.generationRunFinished();
     }
+  }
+
+  private recordRunOutcome(
+    result: GenerationRunResult,
+    processStartedAt: number,
+  ): void {
+    this.metrics.recordGenerationRun(result);
+    this.metrics.observeGenerationRunDuration(
+      (performance.now() - processStartedAt) / 1000,
+    );
   }
 
   private toView(run: GenerationRun): GenerationRunView {

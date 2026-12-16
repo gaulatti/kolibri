@@ -204,12 +204,18 @@ const SERVICE_AND_DTO_CASES: Array<{
       '../css-exporter/css-exporter.service',
       '../exporters/react/react-exporter.service',
       '../figma-importer/figma-importer.service',
+      '../metrics/kolibri-metrics',
       '../package-assembler/package-assembler.service',
       '../npm-publication/npm-publication.service',
       '../secrets/design-system-secrets.service',
       '../storage/generation-storage',
       './generation-events.service',
     ],
+  },
+  {
+    file: 'clients/figma/figma.client.ts',
+    exportName: 'FigmaClient',
+    blank: ['../../metrics/kolibri-metrics'],
   },
   {
     file: 'npm-publication/npm-publication.service.ts',

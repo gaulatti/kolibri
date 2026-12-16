@@ -1,7 +1,9 @@
+import { KolibriMetrics } from '../../metrics/kolibri-metrics';
 import {
   FIGMA_MAX_RESPONSE_BYTES,
   FIGMA_REQUEST_TIMEOUT_MS,
   FigmaClient,
+  FigmaRequestError,
   FigmaResponseTooLargeError,
   readLimitedBody,
 } from './figma.client';
@@ -19,14 +21,44 @@ function unansweredFetch(): jest.SpyInstance {
 }
 
 describe('FigmaClient', () => {
+  let metrics: KolibriMetrics;
+
+  beforeEach(() => {
+    metrics = new KolibriMetrics();
+  });
+
   afterEach(() => jest.restoreAllMocks());
+
+  it('counts every Figma attempt by outcome, including network failures', async () => {
+    const request = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ document: {} })))
+      .mockResolvedValueOnce(new Response('denied', { status: 403 }))
+      .mockRejectedValueOnce(new TypeError('network down'));
+
+    await new FigmaClient(metrics).loadFile('file-key', 'figma-token');
+    await expect(
+      new FigmaClient(metrics).loadFile('file-key', 'figma-token'),
+    ).rejects.toThrow();
+    await expect(
+      new FigmaClient(metrics).loadFile('file-key', 'figma-token'),
+    ).rejects.toThrow('network down');
+
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(metrics.render()).toContain(
+      'kolibri_figma_requests_total{result="succeeded"} 1',
+    );
+    expect(metrics.render()).toContain(
+      'kolibri_figma_requests_total{result="failed"} 2',
+    );
+  });
 
   it('requests vector geometry paths with the file snapshot', async () => {
     const request = jest
       .spyOn(global, 'fetch')
       .mockResolvedValue(new Response(JSON.stringify({ document: {} })));
 
-    await new FigmaClient().loadFile('file/key', 'figma-token');
+    await new FigmaClient(metrics).loadFile('file/key', 'figma-token');
 
     expect(request).toHaveBeenCalledWith(
       'https://api.figma.com/v1/files/file%2Fkey?geometry=paths',
@@ -43,7 +75,7 @@ describe('FigmaClient', () => {
       .spyOn(global, 'fetch')
       .mockResolvedValue(new Response(JSON.stringify({ document: {} })));
 
-    await new FigmaClient().loadFile('file-key', 'figma-token');
+    await new FigmaClient(metrics).loadFile('file-key', 'figma-token');
 
     expect(FIGMA_REQUEST_TIMEOUT_MS).toBe(30_000);
     expect(timeout).toHaveBeenCalledWith(30_000);
@@ -60,7 +92,7 @@ describe('FigmaClient', () => {
     jest.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
     unansweredFetch();
 
-    const pending = new FigmaClient()
+    const pending = new FigmaClient(metrics)
       .loadFile('file-key', 'figma-token')
       .catch((error: unknown) => error);
     controller.abort(new DOMException('timed out', 'TimeoutError'));
@@ -85,7 +117,7 @@ describe('FigmaClient', () => {
     );
 
     await expect(
-      new FigmaClient().loadImageAssets('file-key', 'figma-token', [
+      new FigmaClient(metrics).loadImageAssets('file-key', 'figma-token', [
         'imageRef',
       ]),
     ).rejects.toMatchObject({ name: 'TimeoutError' });
@@ -102,7 +134,7 @@ describe('FigmaClient', () => {
     );
 
     await expect(
-      new FigmaClient().loadFile('file-key', 'figma-token'),
+      new FigmaClient(metrics).loadFile('file-key', 'figma-token'),
     ).rejects.toBeInstanceOf(FigmaResponseTooLargeError);
   });
 
@@ -118,7 +150,7 @@ describe('FigmaClient', () => {
     );
 
     await expect(
-      new FigmaClient().loadFile('file-key', 'figma-token'),
+      new FigmaClient(metrics).loadFile('file-key', 'figma-token'),
     ).rejects.toMatchObject({
       name: 'FigmaRequestError',
       statusCode: 500,
@@ -134,7 +166,7 @@ describe('FigmaClient', () => {
       );
 
     await expect(
-      new FigmaClient().loadFile('file-key', 'figma-token'),
+      new FigmaClient(metrics).loadFile('file-key', 'figma-token'),
     ).resolves.toEqual({ name: 'Fixture', document: {} });
   });
 
@@ -155,7 +187,7 @@ describe('FigmaClient', () => {
       );
 
     await expect(
-      new FigmaClient().loadImageAssets('file-key', 'figma-token', [
+      new FigmaClient(metrics).loadImageAssets('file-key', 'figma-token', [
         'imageRef',
       ]),
     ).rejects.toBeInstanceOf(FigmaResponseTooLargeError);
@@ -214,7 +246,7 @@ describe('FigmaClient', () => {
 
     let failure: unknown;
     try {
-      await new FigmaClient().loadFile('file-key', token);
+      await new FigmaClient(metrics).loadFile('file-key', token);
     } catch (error) {
       failure = error;
     }
@@ -243,7 +275,7 @@ describe('FigmaClient', () => {
       .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])));
 
     await expect(
-      new FigmaClient().loadImageAssets('file-key', 'figma-token', [
+      new FigmaClient(metrics).loadImageAssets('file-key', 'figma-token', [
         'imageRef',
       ]),
     ).resolves.toEqual([{ imageRef: 'imageRef', contentBase64: 'AQID' }]);
@@ -253,7 +285,7 @@ describe('FigmaClient', () => {
   it('returns no images without a network request', async () => {
     const request = jest.spyOn(global, 'fetch');
     await expect(
-      new FigmaClient().loadImageAssets('file', 'token', []),
+      new FigmaClient(metrics).loadImageAssets('file', 'token', []),
     ).resolves.toEqual([]);
     expect(request).not.toHaveBeenCalled();
   });
@@ -267,7 +299,7 @@ describe('FigmaClient', () => {
   ])('reports image manifest failures', async (response, command) => {
     jest.spyOn(global, 'fetch').mockResolvedValue(response);
     await expect(
-      new FigmaClient().loadImageAssets('file', 'token', ['ref']),
+      new FigmaClient(metrics).loadImageAssets('file', 'token', ['ref']),
     ).rejects.toMatchObject({ command });
   });
 
@@ -283,7 +315,7 @@ describe('FigmaClient', () => {
         ),
       )
       .mockResolvedValueOnce(new Response('asset denied', { status: 404 }));
-    const client = new FigmaClient();
+    const client = new FigmaClient(metrics);
     await expect(
       client.loadImageAssets('file', 'token', ['ref']),
     ).rejects.toThrow('unavailable');
@@ -296,7 +328,9 @@ describe('FigmaClient', () => {
   it('throws the final network error after all retry attempts', async () => {
     jest.useFakeTimers();
     jest.spyOn(global, 'fetch').mockRejectedValue(new TypeError('offline'));
-    const pending = new FigmaClient().loadImageAssets('file', 'token', ['ref']);
+    const pending = new FigmaClient(metrics).loadImageAssets('file', 'token', [
+      'ref',
+    ]);
     const rejection = expect(pending).rejects.toThrow('offline');
     await jest.runAllTimersAsync();
     await rejection;
@@ -305,7 +339,7 @@ describe('FigmaClient', () => {
 
   it('loads a local JSON fixture', async () => {
     await expect(
-      new FigmaClient().loadFixture('package.json'),
+      new FigmaClient(metrics).loadFixture('package.json'),
     ).resolves.toMatchObject({ name: 'backend' });
   });
 
@@ -317,11 +351,17 @@ describe('FigmaClient', () => {
       )
       .mockResolvedValueOnce(new Response('', { status: 404 }));
     await expect(
-      new FigmaClient().loadFile('file-key', 'figma-token'),
+      new FigmaClient(metrics).loadFile('file-key', 'figma-token'),
     ).rejects.toMatchObject({ statusCode: 404, stderr: 'Not Found' });
     await expect(
-      new FigmaClient().loadFile('file-key', 'figma-token'),
+      new FigmaClient(metrics).loadFile('file-key', 'figma-token'),
     ).rejects.toMatchObject({ statusCode: 404, stderr: undefined });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('describes a request error with the default command', () => {
+    expect(new FigmaRequestError(500).message).toBe(
+      'GET Figma file failed with HTTP 500',
+    );
   });
 });

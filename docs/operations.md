@@ -46,6 +46,11 @@ in CI and fails on a high or critical advisory that has no package-specific
 exception in `scripts/audit/exceptions.json`. Each exception has an owner, a
 rationale, evidence and a `reviewBy` date; an expired exception fails the check.
 
+Optionally, `METRICS_TOKEN_FILE` names a file holding the bearer token for
+`GET /metrics`. Unset, empty or unreadable fails closed with 503; a wrong or
+absent bearer gets 401. The file is read on every scrape, so the token rotates
+without a restart.
+
 ## Configuration ownership
 
 Each component reads only its own configuration. Nothing is shared through a

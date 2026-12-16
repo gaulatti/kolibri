@@ -29,6 +29,7 @@
     "migration:generate": "typeorm-ts-node-commonjs migration:generate -d src/persistence/typeorm.datasource.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1101.0",
     "@aws-sdk/client-s3": "^3.1101.0",
     "@aws-sdk/client-secrets-manager": "^3.1101.0",
     "@aws-sdk/s3-request-presigner": "^3.1101.0",

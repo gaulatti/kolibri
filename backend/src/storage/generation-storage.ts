@@ -36,4 +36,10 @@ export abstract class GenerationStorage {
     runId: string,
     artifactReference: string | null,
   ): Promise<void>;
+
+  /**
+   * Erases every stored object of a run, including all object versions and
+   * delete markers, so that no retained copy of the run's data remains.
+   */
+  abstract purgeRun(runId: string): Promise<void>;
 }

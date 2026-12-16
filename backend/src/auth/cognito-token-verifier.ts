@@ -10,6 +10,7 @@ export type VerifiedCognitoIdentity = {
   sub?: string;
   /** Present only when the verified token carries an email claim. */
   email?: string;
+  auth_time?: number;
 };
 
 export interface CognitoTokenVerifier {

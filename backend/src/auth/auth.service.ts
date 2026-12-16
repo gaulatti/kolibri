@@ -46,6 +46,7 @@ export class AuthService {
     return {
       userReferenceId: user.id,
       cognitoSub: user.cognitoSub,
+      authTime: identity.auth_time,
     };
   }
 

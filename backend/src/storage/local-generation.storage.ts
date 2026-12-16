@@ -84,6 +84,11 @@ export class LocalGenerationStorage extends GenerationStorage {
     await rm(this.runRoot(runId), { recursive: true, force: true });
   }
 
+  // Local files have no object versions, so removing the run directory is a full purge.
+  async purgeRun(runId: string): Promise<void> {
+    await this.removeRun(runId);
+  }
+
   private runRoot(runId: string): string {
     return this.resolveBelowRoot(`runs/${runId}`);
   }

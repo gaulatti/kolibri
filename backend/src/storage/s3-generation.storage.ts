@@ -1,6 +1,7 @@
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
+  ListObjectVersionsCommand,
   PutObjectCommand,
   type S3Client,
 } from '@aws-sdk/client-s3';
@@ -23,6 +24,9 @@ import {
   createPackageArchive,
   safeDownloadFilename,
 } from './storage.utils';
+
+// DeleteObjects accepts at most 1000 keys per request.
+const S3_DELETE_BATCH_SIZE = 1000;
 
 export type S3Presigner = (
   client: S3Client,
@@ -119,6 +123,45 @@ export class S3GenerationStorage extends GenerationStorage {
         Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
       }),
     );
+  }
+
+  async purgeRun(runId: string): Promise<void> {
+    assertRunId(runId);
+    const bucket = this.requiredBucket();
+    const prefix = `${this.prefix}/runs/${runId}/`;
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+    do {
+      const page = await this.client.send(
+        new ListObjectVersionsCommand({
+          Bucket: bucket,
+          Prefix: prefix,
+          KeyMarker: keyMarker,
+          VersionIdMarker: versionIdMarker,
+        }),
+      );
+      const objects = [
+        ...(page.Versions ?? []),
+        ...(page.DeleteMarkers ?? []),
+      ].map((entry) => ({ Key: entry.Key!, VersionId: entry.VersionId! }));
+      for (
+        let start = 0;
+        start < objects.length;
+        start += S3_DELETE_BATCH_SIZE
+      ) {
+        await this.client.send(
+          new DeleteObjectsCommand({
+            Bucket: bucket,
+            Delete: {
+              Objects: objects.slice(start, start + S3_DELETE_BATCH_SIZE),
+              Quiet: true,
+            },
+          }),
+        );
+      }
+      keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined;
+      versionIdMarker = page.IsTruncated ? page.NextVersionIdMarker : undefined;
+    } while (keyMarker);
   }
 
   private rawKey(runId: string): string {

@@ -250,6 +250,20 @@ const SERVICE_AND_DTO_CASES: Array<{
     ],
   },
   {
+    file: 'users/users.controller.ts',
+    exportName: 'UsersController',
+    blank: ['./users.service', './dto/delete-account.dto'],
+    hideGlobals: ['Promise'],
+  },
+  {
+    file: 'users/users.service.ts',
+    exportName: 'UsersService',
+    blank: [
+      '../secrets/design-system-secrets.service',
+      '../storage/generation-storage',
+    ],
+  },
+  {
     file: 'storage/local-generation.storage.ts',
     exportName: 'LocalGenerationStorage',
     blank: ['../artifacts/artifacts.service'],

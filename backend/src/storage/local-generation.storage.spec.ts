@@ -89,6 +89,16 @@ describe('LocalGenerationStorage contract', () => {
     ).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('purges a run completely through the purge contract', async () => {
+    await storage.storeRawSnapshot(runId, { name: 'Fixture' });
+    await storage.purgeRun(runId);
+    await expect(
+      readFile(
+        resolve(outputDirectory, 'runs', runId, 'raw', 'figma-file.json'),
+      ),
+    ).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('maps absent, directory, wrong-driver, and escaping artifact references safely', async () => {
     await expect(
       storage.resolveArtifactAccess(`local:runs/${runId}/download/missing.zip`),

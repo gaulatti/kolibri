@@ -1,6 +1,7 @@
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
+  ListObjectVersionsCommand,
   PutObjectCommand,
   type S3Client,
 } from '@aws-sdk/client-s3';
@@ -164,5 +165,125 @@ describe('S3GenerationStorage contract', () => {
     await expect(missingBucket.storeRawSnapshot(runId, {})).rejects.toThrow(
       'bucket is not configured',
     );
+  });
+});
+
+describe('S3GenerationStorage.purgeRun', () => {
+  const send = jest.fn<Promise<unknown>, [unknown]>();
+  let storage: S3GenerationStorage;
+  const prefix = `kolibri/runs/${runId}/`;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    storage = new S3GenerationStorage(
+      { send } as unknown as S3Client,
+      'private-generation-bucket',
+      'kolibri',
+      300,
+      jest.fn(),
+    );
+  });
+
+  function deleteCalls(): DeleteObjectsCommand[] {
+    return send.mock.calls
+      .map(([command]) => command)
+      .filter(
+        (command): command is DeleteObjectsCommand =>
+          command instanceof DeleteObjectsCommand,
+      );
+  }
+
+  it('deletes every version and delete marker under the run prefix', async () => {
+    send
+      .mockResolvedValueOnce({
+        IsTruncated: false,
+        Versions: [
+          { Key: `${prefix}raw/figma-file.json`, VersionId: 'v1' },
+          { Key: `${prefix}raw/figma-file.json`, VersionId: 'v2' },
+        ],
+        DeleteMarkers: [
+          { Key: `${prefix}package/kolibri-ui.zip`, VersionId: 'm1' },
+        ],
+      })
+      .mockResolvedValue({});
+
+    await storage.purgeRun(runId);
+
+    const listing = send.mock.calls[0][0] as ListObjectVersionsCommand;
+    expect(listing).toBeInstanceOf(ListObjectVersionsCommand);
+    expect(listing.input).toEqual({
+      Bucket: 'private-generation-bucket',
+      Prefix: prefix,
+      KeyMarker: undefined,
+      VersionIdMarker: undefined,
+    });
+    expect(deleteCalls()).toHaveLength(1);
+    expect(deleteCalls()[0].input).toEqual({
+      Bucket: 'private-generation-bucket',
+      Delete: {
+        Objects: [
+          { Key: `${prefix}raw/figma-file.json`, VersionId: 'v1' },
+          { Key: `${prefix}raw/figma-file.json`, VersionId: 'v2' },
+          { Key: `${prefix}package/kolibri-ui.zip`, VersionId: 'm1' },
+        ],
+        Quiet: true,
+      },
+    });
+  });
+
+  it('follows truncated listings with the continuation markers', async () => {
+    send
+      .mockResolvedValueOnce({
+        IsTruncated: true,
+        NextKeyMarker: `${prefix}raw/figma-file.json`,
+        NextVersionIdMarker: 'v2',
+        Versions: [{ Key: `${prefix}raw/figma-file.json`, VersionId: 'v1' }],
+      })
+      .mockResolvedValueOnce({ IsTruncated: false })
+      .mockResolvedValue({});
+
+    await storage.purgeRun(runId);
+
+    // Each page is listed and then deleted, so the continuation listing is the third call.
+    const continuation = send.mock.calls[2][0] as ListObjectVersionsCommand;
+    expect(continuation.input).toMatchObject({
+      Prefix: prefix,
+      KeyMarker: `${prefix}raw/figma-file.json`,
+      VersionIdMarker: 'v2',
+    });
+    expect(deleteCalls()).toHaveLength(1);
+  });
+
+  it('splits deletions into requests of at most 1000 objects', async () => {
+    const versions = Array.from({ length: 1001 }, (_, index) => ({
+      Key: `${prefix}raw/part-${index}.json`,
+      VersionId: `v${index}`,
+    }));
+    send
+      .mockResolvedValueOnce({ IsTruncated: false, Versions: versions })
+      .mockResolvedValue({});
+
+    await storage.purgeRun(runId);
+
+    const batches = deleteCalls().map(
+      (command) => command.input.Delete!.Objects!,
+    );
+    expect(batches.map((batch) => batch.length)).toEqual([1000, 1]);
+    expect(batches[1]).toEqual([versions[1000]]);
+  });
+
+  it('succeeds without deletions when the run has no stored objects', async () => {
+    send.mockResolvedValueOnce({ IsTruncated: false });
+
+    await expect(storage.purgeRun(runId)).resolves.toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(deleteCalls()).toHaveLength(0);
+  });
+
+  it('rejects an invalid run identifier before listing anything', async () => {
+    await expect(storage.purgeRun('../escape')).rejects.toThrow(
+      'Invalid generation run ID',
+    );
+    expect(send).not.toHaveBeenCalled();
   });
 });

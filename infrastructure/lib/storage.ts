@@ -35,6 +35,12 @@ export function createStorage(
     objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
     versioned: true,
     removalPolicy: cdk.RemovalPolicy.RETAIN,
+    lifecycleRules: [
+      {
+        id: "expire-noncurrent-generation-versions",
+        noncurrentVersionExpiration: cdk.Duration.days(30),
+      },
+    ],
     cors: [
       {
         allowedHeaders: ["*"],

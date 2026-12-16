@@ -46,6 +46,22 @@ describe('AuthService', () => {
     expect(upsert).not.toHaveBeenCalled();
   });
 
+  it('carries the verified auth_time into the authenticated user context', async () => {
+    findOne.mockResolvedValue(userReference('cognito-subject'));
+    verify.mockResolvedValue({
+      sub: 'cognito-subject',
+      auth_time: 1_780_000_000,
+    });
+
+    await expect(
+      service.authenticate('verified-access-token'),
+    ).resolves.toEqual({
+      userReferenceId: '9ddf576d-fe24-4d1f-a8b6-ab121823c224',
+      cognitoSub: 'cognito-subject',
+      authTime: 1_780_000_000,
+    });
+  });
+
   it('creates only the minimum user reference when one does not exist', async () => {
     const saved = userReference('new-cognito-subject');
     verify.mockResolvedValue({ sub: 'new-cognito-subject' });

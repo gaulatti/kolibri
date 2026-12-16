@@ -12,6 +12,7 @@ import { McpModule } from './mcp/mcp.module';
 import { PackageAssemblerModule } from './package-assembler/package-assembler.module';
 import { PersistenceModule } from './persistence/persistence.module';
 import { ReportsModule } from './reports/reports.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { ReportsModule } from './reports/reports.module';
     DashboardModule,
     ReportsModule,
     McpModule,
+    UsersModule,
   ],
 })
 export class AppModule {}

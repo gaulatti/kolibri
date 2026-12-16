@@ -7,6 +7,8 @@ import {
 
 export default [
   route("sign-in", "routes/sign-in.tsx"),
+  route("privacy", "routes/privacy.tsx"),
+  route("terms", "routes/terms.tsx"),
   route("auth/callback", "routes/auth-callback.tsx"),
   layout("routes/protected-layout.tsx", [
     index("routes/home.tsx"),

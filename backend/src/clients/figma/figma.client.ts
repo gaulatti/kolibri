@@ -3,6 +3,19 @@ import { readFile } from 'node:fs/promises';
 import { sanitizeLogText } from '../../observability/safe-error';
 import type { FigmaFile, FigmaImageAsset } from './figma.types';
 
+/** Upper bound for one Figma request, including reading its body. */
+export const FIGMA_REQUEST_TIMEOUT_MS = 30_000;
+/** Largest response body accepted from Figma or its asset CDN. */
+export const FIGMA_MAX_RESPONSE_BYTES = 256 * 1024 * 1024;
+
+export class FigmaResponseTooLargeError extends Error {
+  override readonly name = 'FigmaResponseTooLargeError';
+
+  constructor(readonly maxBytes: number) {
+    super(`Figma response exceeded ${maxBytes} bytes`);
+  }
+}
+
 export class FigmaRequestError extends Error {
   override readonly name = 'FigmaRequestError';
 
@@ -22,6 +35,7 @@ export class FigmaClient {
       `https://api.figma.com/v1/files/${encodeURIComponent(fileKey)}?geometry=paths`,
       {
         headers: { 'X-Figma-Token': token },
+        signal: AbortSignal.timeout(FIGMA_REQUEST_TIMEOUT_MS),
       },
     );
 
@@ -29,7 +43,8 @@ export class FigmaClient {
       throw await figmaResponseError(response, 'GET Figma file', token);
     }
 
-    return (await response.json()) as FigmaFile;
+    const body = await readLimitedBody(response, FIGMA_MAX_RESPONSE_BYTES);
+    return JSON.parse(body.toString('utf8')) as FigmaFile;
   }
 
   async loadImageAssets(
@@ -70,9 +85,9 @@ export class FigmaClient {
         }
         return {
           imageRef,
-          contentBase64: Buffer.from(await image.arrayBuffer()).toString(
-            'base64',
-          ),
+          contentBase64: (
+            await readLimitedBody(image, FIGMA_MAX_RESPONSE_BYTES)
+          ).toString('base64'),
         };
       }),
     );
@@ -85,7 +100,10 @@ export class FigmaClient {
     const attempts = 3;
     for (let attempt = 1; ; attempt += 1) {
       try {
-        const response = await fetch(input, init);
+        const response = await fetch(input, {
+          ...init,
+          signal: AbortSignal.timeout(FIGMA_REQUEST_TIMEOUT_MS),
+        });
         if (
           attempt === attempts ||
           (response.status !== 429 && response.status < 500)
@@ -107,12 +125,45 @@ export class FigmaClient {
   }
 }
 
+/**
+ * Reads a response body into memory, refusing bodies larger than maxBytes.
+ * The declared Content-Length is checked first, then the streamed bytes, so an
+ * oversized body is rejected even when the server does not declare its size.
+ */
+export async function readLimitedBody(
+  response: Response,
+  maxBytes: number,
+): Promise<Buffer> {
+  const declared = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new FigmaResponseTooLargeError(maxBytes);
+  }
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new FigmaResponseTooLargeError(maxBytes);
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total);
+}
+
 async function figmaResponseError(
   response: Response,
   command: string,
   token: string,
 ): Promise<FigmaRequestError> {
-  const body = sanitizeLogText(await response.text(), [token]);
+  const body = await readLimitedBody(response, FIGMA_MAX_RESPONSE_BYTES).then(
+    (buffer) => sanitizeLogText(buffer.toString('utf8'), [token]),
+    () => '',
+  );
   return new FigmaRequestError(
     response.status,
     command,

@@ -1,13 +1,16 @@
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
   NotFoundException,
+  OnApplicationBootstrap,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { In, LessThan, type Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { FigmaClient } from '../clients/figma/figma.client';
 import { CssExporterService } from '../css-exporter/css-exporter.service';
@@ -44,9 +47,17 @@ import {
   type GenerationQueuedView,
   type GenerationRunView,
 } from './generation.types';
+import {
+  maxActiveRunsPerUser,
+  runLeaseMilliseconds,
+} from './generation-limits';
 
 const SAFE_FAILURE_SUMMARY =
   'Generation failed. Check the design-system configuration and try again.';
+const SAFE_INTERRUPTED_SUMMARY =
+  'GENERATION_INTERRUPTED — Generation was interrupted before it completed. Start it again.';
+const ACTIVE_RUN_LIMIT_SUMMARY =
+  'Too many generations are already in progress. Wait for one to finish and try again.';
 const SAFE_PUBLICATION_FAILURE_SUMMARY =
   'The package was generated, but npm publication failed. Check the npm configuration and try again.';
 
@@ -58,7 +69,7 @@ type GenerationExecutionConfiguration = DesignSystemRuntimeConfiguration & {
 };
 
 @Injectable()
-export class GenerationService {
+export class GenerationService implements OnApplicationBootstrap {
   private readonly logger = new Logger(GenerationService.name);
   private versionReservationTail: Promise<void> = Promise.resolve();
 
@@ -96,6 +107,8 @@ export class GenerationService {
       );
     }
     const reservation = this.versionReservationTail.then(async () => {
+      // Counted inside the serialized reservation so concurrent requests cannot both pass the cap.
+      await this.assertActiveRunCapacity(user.userReferenceId);
       const latestRun = await this.runs.findOne({
         where: { packageName: runtime.package.name },
         order: { createdAt: 'DESC' },
@@ -148,6 +161,7 @@ export class GenerationService {
     try {
       reserved = await reservation;
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       this.logger.error({
         event: 'generation_version_reservation_failed',
         designSystemId: designSystem.id,
@@ -179,6 +193,68 @@ export class GenerationService {
     this.scheduler.schedule(() => this.process(run.id, execution));
 
     return { runId: run.id, status: GenerationRunStatus.PENDING };
+  }
+
+  /**
+   * Marks runs left pending or running by a previous process as failed once
+   * their lease has lapsed. A failure here is logged and does not stop start-up.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    try {
+      await this.recoverInterruptedRuns(new Date());
+    } catch (error) {
+      this.logger.error({
+        event: 'interrupted_generation_recovery_failed',
+        ...safeErrorMetadata(error, []),
+      });
+    }
+  }
+
+  async recoverInterruptedRuns(now: Date): Promise<number> {
+    const cutoff = new Date(now.getTime() - runLeaseMilliseconds(process.env));
+    const orphaned = await this.runs.find({
+      where: {
+        status: In([GenerationRunStatus.PENDING, GenerationRunStatus.RUNNING]),
+        updatedAt: LessThan(cutoff),
+      },
+    });
+    for (const run of orphaned) {
+      run.status = GenerationRunStatus.FAILED;
+      run.completedAt = now;
+      run.failureSummary = SAFE_INTERRUPTED_SUMMARY;
+      run.errorCount += 1;
+      await this.runs.save(run);
+      await this.events.record(
+        run.id,
+        GENERATION_PHASES.FAILED,
+        SAFE_INTERRUPTED_SUMMARY,
+      );
+    }
+    if (orphaned.length > 0) {
+      this.logger.warn({
+        event: 'interrupted_generations_recovered',
+        count: orphaned.length,
+      });
+    }
+    return orphaned.length;
+  }
+
+  private async assertActiveRunCapacity(ownerId: string): Promise<void> {
+    const active = await this.runs.count({
+      where: {
+        status: In([GenerationRunStatus.PENDING, GenerationRunStatus.RUNNING]),
+        designSystem: { ownerId },
+      },
+    });
+    if (active >= maxActiveRunsPerUser(process.env)) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: ACTIVE_RUN_LIMIT_SUMMARY,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
   }
 
   async getOwnedRun(

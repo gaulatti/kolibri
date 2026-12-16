@@ -1,4 +1,22 @@
-import { FigmaClient } from './figma.client';
+import {
+  FIGMA_MAX_RESPONSE_BYTES,
+  FIGMA_REQUEST_TIMEOUT_MS,
+  FigmaClient,
+  FigmaResponseTooLargeError,
+  readLimitedBody,
+} from './figma.client';
+
+/** A fetch that never answers and rejects with the signal's reason once aborted. */
+function unansweredFetch(): jest.SpyInstance {
+  return jest.spyOn(global, 'fetch').mockImplementation(
+    (_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) return reject(signal.reason as Error);
+        signal?.addEventListener('abort', () => reject(signal.reason as Error));
+      }),
+  );
+}
 
 describe('FigmaClient', () => {
   afterEach(() => jest.restoreAllMocks());
@@ -12,8 +30,178 @@ describe('FigmaClient', () => {
 
     expect(request).toHaveBeenCalledWith(
       'https://api.figma.com/v1/files/file%2Fkey?geometry=paths',
-      { headers: { 'X-Figma-Token': 'figma-token' } },
+      {
+        headers: { 'X-Figma-Token': 'figma-token' },
+        signal: expect.any(AbortSignal) as unknown,
+      },
     );
+  });
+
+  it('bounds each request with the 30 second Figma timeout', async () => {
+    const timeout = jest.spyOn(AbortSignal, 'timeout');
+    const request = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ document: {} })));
+
+    await new FigmaClient().loadFile('file-key', 'figma-token');
+
+    expect(FIGMA_REQUEST_TIMEOUT_MS).toBe(30_000);
+    expect(timeout).toHaveBeenCalledWith(30_000);
+    expect(request).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        signal: expect.any(AbortSignal) as unknown,
+      }),
+    );
+  });
+
+  it('fails the file request when Figma does not answer within the timeout', async () => {
+    const controller = new AbortController();
+    jest.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    unansweredFetch();
+
+    const pending = new FigmaClient()
+      .loadFile('file-key', 'figma-token')
+      .catch((error: unknown) => error);
+    controller.abort(new DOMException('timed out', 'TimeoutError'));
+
+    await expect(pending).resolves.toMatchObject({ name: 'TimeoutError' });
+  });
+
+  it('retries an image request that times out before giving up', async () => {
+    const controllers = [
+      new AbortController(),
+      new AbortController(),
+      new AbortController(),
+    ];
+    jest
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValueOnce(controllers[0].signal)
+      .mockReturnValueOnce(controllers[1].signal)
+      .mockReturnValueOnce(controllers[2].signal);
+    const request = unansweredFetch();
+    controllers.forEach((controller) =>
+      controller.abort(new DOMException('timed out', 'TimeoutError')),
+    );
+
+    await expect(
+      new FigmaClient().loadImageAssets('file-key', 'figma-token', [
+        'imageRef',
+      ]),
+    ).rejects.toMatchObject({ name: 'TimeoutError' });
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it('rejects a file response whose declared size exceeds the cap', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response('{}', {
+        headers: {
+          'content-length': String(FIGMA_MAX_RESPONSE_BYTES + 1),
+        },
+      }),
+    );
+
+    await expect(
+      new FigmaClient().loadFile('file-key', 'figma-token'),
+    ).rejects.toBeInstanceOf(FigmaResponseTooLargeError);
+  });
+
+  it('reports a failed response whose body is too large to read without its body text', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response('x', {
+        status: 500,
+        statusText: 'Internal Server Error',
+        headers: {
+          'content-length': String(FIGMA_MAX_RESPONSE_BYTES + 1),
+        },
+      }),
+    );
+
+    await expect(
+      new FigmaClient().loadFile('file-key', 'figma-token'),
+    ).rejects.toMatchObject({
+      name: 'FigmaRequestError',
+      statusCode: 500,
+      stderr: 'Internal Server Error',
+    });
+  });
+
+  it('parses a file response within the size cap', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify({ name: 'Fixture', document: {} })),
+      );
+
+    await expect(
+      new FigmaClient().loadFile('file-key', 'figma-token'),
+    ).resolves.toEqual({ name: 'Fixture', document: {} });
+  });
+
+  it('rejects an image asset whose declared size exceeds the cap', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            meta: { images: { imageRef: 'https://images.example/asset' } },
+          }),
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response('x', {
+          headers: { 'content-length': String(FIGMA_MAX_RESPONSE_BYTES + 1) },
+        }),
+      );
+
+    await expect(
+      new FigmaClient().loadImageAssets('file-key', 'figma-token', [
+        'imageRef',
+      ]),
+    ).rejects.toBeInstanceOf(FigmaResponseTooLargeError);
+  });
+
+  it('reads a body in full when it is within the limit', async () => {
+    await expect(
+      readLimitedBody(new Response(new Uint8Array([1, 2, 3])), 3),
+    ).resolves.toEqual(Buffer.from([1, 2, 3]));
+  });
+
+  it('reads an empty body as an empty buffer', async () => {
+    await expect(readLimitedBody(new Response(null), 3)).resolves.toEqual(
+      Buffer.alloc(0),
+    );
+  });
+
+  it('stops reading a streamed body as soon as it exceeds the limit', async () => {
+    const cancel = jest.fn().mockResolvedValue(undefined);
+    const reader = {
+      read: jest
+        .fn()
+        .mockResolvedValueOnce({ done: false, value: new Uint8Array(2) })
+        .mockResolvedValueOnce({ done: false, value: new Uint8Array(2) }),
+      cancel,
+    };
+    const response = {
+      headers: new Headers(),
+      body: { getReader: () => reader },
+    } as unknown as Response;
+
+    await expect(readLimitedBody(response, 3)).rejects.toBeInstanceOf(
+      FigmaResponseTooLargeError,
+    );
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a non-numeric Content-Length as unknown and reads the body', async () => {
+    await expect(
+      readLimitedBody(
+        new Response(new Uint8Array([9]), {
+          headers: { 'content-length': 'not-a-number' },
+        }),
+        1,
+      ),
+    ).resolves.toEqual(Buffer.from([9]));
   });
 
   it('preserves sanitized HTTP failure context', async () => {

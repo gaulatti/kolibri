@@ -8,6 +8,8 @@ import {
 
 export type VerifiedCognitoIdentity = {
   sub?: string;
+  /** Present only when the verified token carries an email claim. */
+  email?: string;
 };
 
 export interface CognitoTokenVerifier {

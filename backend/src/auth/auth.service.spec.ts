@@ -104,4 +104,122 @@ describe('AuthService', () => {
     );
     expect(findOne).not.toHaveBeenCalled();
   });
+
+  describe('sign-in allow-list', () => {
+    const allowListVariables = ['ALLOWED_EMAIL_DOMAINS', 'ALLOWED_EMAILS'];
+    const saved = Object.fromEntries(
+      allowListVariables.map((name) => [name, process.env[name]]),
+    );
+
+    function setAllowList(values: Record<string, string | undefined>): void {
+      for (const name of allowListVariables) {
+        if (values[name] === undefined) delete process.env[name];
+        else process.env[name] = values[name];
+      }
+    }
+
+    beforeEach(() => {
+      setAllowList({});
+    });
+
+    afterAll(() => {
+      setAllowList(saved);
+    });
+
+    it('admits any verified user when no allow-list is set', async () => {
+      const user = userReference('open-subject');
+      verify.mockResolvedValue({
+        sub: 'open-subject',
+        email: 'anyone@elsewhere.example',
+      });
+      findOne.mockResolvedValue(user);
+
+      await expect(service.authenticate('token')).resolves.toMatchObject({
+        userReferenceId: user.id,
+      });
+    });
+
+    it('admits a user without an email when no allow-list is set', async () => {
+      const user = userReference('open-subject');
+      verify.mockResolvedValue({ sub: 'open-subject' });
+      findOne.mockResolvedValue(user);
+
+      await expect(service.authenticate('token')).resolves.toMatchObject({
+        userReferenceId: user.id,
+      });
+    });
+
+    it('admits a verified email whose domain is allow-listed, ignoring case', async () => {
+      const user = userReference('domain-subject');
+      setAllowList({ ALLOWED_EMAIL_DOMAINS: ' Oxozon.io , example.org ' });
+      verify.mockResolvedValue({
+        sub: 'domain-subject',
+        email: 'Javier@OXOZON.io',
+      });
+      findOne.mockResolvedValue(user);
+
+      await expect(service.authenticate('token')).resolves.toMatchObject({
+        userReferenceId: user.id,
+      });
+    });
+
+    it('admits an exact allow-listed address', async () => {
+      const user = userReference('address-subject');
+      setAllowList({ ALLOWED_EMAILS: 'reviewer@partner.example' });
+      verify.mockResolvedValue({
+        sub: 'address-subject',
+        email: 'Reviewer@Partner.example',
+      });
+      findOne.mockResolvedValue(user);
+
+      await expect(service.authenticate('token')).resolves.toMatchObject({
+        userReferenceId: user.id,
+      });
+    });
+
+    it('refuses an email outside the allow-list before any account is created', async () => {
+      setAllowList({
+        ALLOWED_EMAIL_DOMAINS: 'oxozon.io',
+        ALLOWED_EMAILS: 'reviewer@partner.example',
+      });
+      verify.mockResolvedValue({
+        sub: 'outsider-subject',
+        email: 'someone@gmail.example',
+      });
+      findOne.mockResolvedValue(null);
+
+      await expect(service.authenticate('token')).rejects.toEqual(
+        expect.objectContaining({
+          constructor: ForbiddenException,
+          message: 'Authenticated identity is not permitted',
+        }),
+      );
+      expect(findOne).not.toHaveBeenCalled();
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it('refuses an identity without a verified email when an allow-list is set', async () => {
+      setAllowList({ ALLOWED_EMAIL_DOMAINS: 'oxozon.io' });
+      verify.mockResolvedValue({ sub: 'no-email-subject' });
+
+      await expect(service.authenticate('token')).rejects.toEqual(
+        expect.objectContaining({ constructor: ForbiddenException }),
+      );
+      expect(findOne).not.toHaveBeenCalled();
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it('refuses an existing user whose email is no longer allow-listed', async () => {
+      setAllowList({ ALLOWED_EMAILS: 'someone-else@oxozon.io' });
+      verify.mockResolvedValue({
+        sub: 'existing-subject',
+        email: 'former@oxozon.io',
+      });
+      findOne.mockResolvedValue(userReference('existing-subject'));
+
+      await expect(service.authenticate('token')).rejects.toEqual(
+        expect.objectContaining({ constructor: ForbiddenException }),
+      );
+    });
+  });
 });

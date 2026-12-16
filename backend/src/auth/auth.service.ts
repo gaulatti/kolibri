@@ -9,6 +9,10 @@ import type { Repository } from 'typeorm';
 import { UserReference } from '../persistence/entities';
 import type { AuthenticatedUser } from './authenticated-user';
 import { COGNITO_TOKEN_VERIFIER } from './auth.constants';
+import {
+  isSignInAllowed,
+  signInAllowListFromEnvironment,
+} from './sign-in-allow-list';
 import type {
   CognitoTokenVerifier,
   VerifiedCognitoIdentity,
@@ -38,14 +42,22 @@ export class AuthService {
       throw new ForbiddenException('Authenticated identity is not permitted');
     }
 
-    const user = await this.findOrCreateUser(cognitoSub);
+    const user = await this.findOrCreateUser(cognitoSub, identity.email);
     return {
       userReferenceId: user.id,
       cognitoSub: user.cognitoSub,
     };
   }
 
-  private async findOrCreateUser(cognitoSub: string): Promise<UserReference> {
+  private async findOrCreateUser(
+    cognitoSub: string,
+    email: string | undefined,
+  ): Promise<UserReference> {
+    // Checked before any lookup or insert, so a refused identity never gets an account.
+    const allowList = signInAllowListFromEnvironment(process.env);
+    if (!isSignInAllowed(allowList, email)) {
+      throw new ForbiddenException('Authenticated identity is not permitted');
+    }
     const existing = await this.users.findOne({ where: { cognitoSub } });
     if (existing) return existing;
 

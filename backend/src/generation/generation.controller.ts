@@ -11,10 +11,15 @@ import {
   StreamableFile,
   type MessageEvent,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Observable } from 'rxjs';
 import type { Response } from 'express';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { CurrentUser } from '../auth/current-user.decorator';
+import {
+  runCreatesPerMinute,
+  THROTTLE_WINDOW_MS,
+} from '../common/throttling/throttling.limits';
 import { GenerationEventsService } from './generation-events.service';
 import { GenerationHistoryService } from './generation-history.service';
 import { GenerationService } from './generation.service';
@@ -44,6 +49,12 @@ export class GenerationController {
 
   @Post()
   @HttpCode(202)
+  @Throttle({
+    default: {
+      limit: () => runCreatesPerMinute(process.env),
+      ttl: THROTTLE_WINDOW_MS,
+    },
+  })
   generate(
     @CurrentUser() user: AuthenticatedUser,
     @Body() input: CreateGenerationDto,

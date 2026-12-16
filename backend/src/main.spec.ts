@@ -6,6 +6,12 @@ jest.mock('@nestjs/core', () => ({
   NestFactory: { create: (...args: unknown[]) => create(...args) },
 }));
 jest.mock('./app.module', () => ({ AppModule: class AppModule {} }));
+const helmetMiddleware = jest.fn();
+const helmet = jest.fn(() => helmetMiddleware);
+jest.mock('helmet', () => ({
+  __esModule: true,
+  default: (...args: unknown[]) => helmet(...args),
+}));
 const applyProductionEnvironment = jest.fn().mockResolvedValue(undefined);
 jest.mock('./config/production-environment', () => ({
   applyProductionEnvironment: (...args: unknown[]) =>
@@ -15,6 +21,7 @@ jest.mock('./config/production-environment', () => ({
 describe('bootstrap', () => {
   const saved = { ...process.env };
   const app = {
+    use: jest.fn(),
     useGlobalPipes: jest.fn(),
     enableCors: jest.fn(),
     listen: jest.fn().mockResolvedValue(undefined),
@@ -50,6 +57,7 @@ describe('bootstrap', () => {
   it('uses the configured origin and port 3000 when PORT is unset', async () => {
     await boot();
     expect(create).toHaveBeenCalledTimes(1);
+    expect(app.use).toHaveBeenCalledWith(helmetMiddleware);
     expect(app.useGlobalPipes).toHaveBeenCalledTimes(1);
     expect(app.enableCors).toHaveBeenCalledWith(
       expect.objectContaining({

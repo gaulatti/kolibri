@@ -1,5 +1,5 @@
 import { BadRequestException, Logger, NotFoundException } from '@nestjs/common';
-import type { Repository } from 'typeorm';
+import { In, LessThan, type Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/authenticated-user';
 import type { FigmaClient } from '../clients/figma/figma.client';
 import type { ReactExporterService } from '../exporters/react/react-exporter.service';
@@ -77,6 +77,8 @@ describe('GenerationService', () => {
   const runCreate = jest.fn();
   const runSave = jest.fn();
   const runFindOne = jest.fn();
+  const runCount = jest.fn();
+  const runFind = jest.fn();
   const recordEvent = jest.fn();
   const getRuntimeConfiguration = jest.fn();
   const loadFile = jest.fn();
@@ -110,6 +112,8 @@ describe('GenerationService', () => {
       Promise.resolve(value),
     );
     runFindOne.mockResolvedValue(run);
+    runCount.mockResolvedValue(0);
+    runFind.mockResolvedValue([]);
     recordEvent.mockImplementation(
       (_id: string, eventType: string, message: string) =>
         Promise.resolve({ eventType, message }),
@@ -182,6 +186,8 @@ describe('GenerationService', () => {
         create: runCreate,
         save: runSave,
         findOne: runFindOne,
+        count: runCount,
+        find: runFind,
       } as unknown as Repository<GenerationRun>,
       { record: recordEvent } as unknown as GenerationEventsService,
       {
@@ -648,5 +654,163 @@ describe('GenerationService', () => {
       GENERATION_PHASES.DIAGNOSTIC_WARNING,
       'CODE X — line break — Component: Card Name — Node: 9:9',
     );
+  });
+
+  describe('active run cap and interrupted-run recovery', () => {
+    const cap = 'MAX_ACTIVE_RUNS_PER_USER';
+    const lease = 'GENERATION_RUN_LEASE_SECONDS';
+    const savedCap = process.env[cap];
+    const savedLease = process.env[lease];
+
+    function restoreEnvironment(name: string, value: string | undefined): void {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+
+    afterEach(() => {
+      restoreEnvironment(cap, savedCap);
+      restoreEnvironment(lease, savedLease);
+    });
+
+    it('refuses a run beyond the default cap of two active runs with 429 and queues nothing', async () => {
+      runCount.mockResolvedValue(2);
+
+      await expect(service.queue(owner, designSystemId)).rejects.toMatchObject({
+        status: 429,
+        response: expect.objectContaining({
+          message: expect.stringContaining('Too many generations') as unknown,
+        }) as unknown,
+      });
+      expect(runCount).toHaveBeenCalledWith({
+        where: {
+          status: In(['pending', 'running']),
+          designSystem: { ownerId: owner.userReferenceId },
+        },
+      });
+      expect(runCreate).not.toHaveBeenCalled();
+      expect(runSave).not.toHaveBeenCalled();
+      expect(scheduledTask).toBeUndefined();
+    });
+
+    it('admits a run while fewer than the cap are active', async () => {
+      runCount.mockResolvedValue(1);
+
+      await expect(service.queue(owner, designSystemId)).resolves.toMatchObject(
+        { runId },
+      );
+      expect(runCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('honours MAX_ACTIVE_RUNS_PER_USER from the environment', async () => {
+      process.env[cap] = '1';
+      runCount.mockResolvedValue(1);
+
+      await expect(service.queue(owner, designSystemId)).rejects.toMatchObject({
+        status: 429,
+      });
+      expect(runCreate).not.toHaveBeenCalled();
+    });
+
+    it('serialises concurrent requests so they cannot both pass the cap', async () => {
+      runCount.mockImplementation(() =>
+        Promise.resolve(runCreate.mock.calls.length),
+      );
+
+      const outcomes = await Promise.allSettled([
+        service.queue(owner, designSystemId),
+        service.queue(owner, designSystemId),
+        service.queue(owner, designSystemId),
+      ]);
+
+      expect(outcomes.map((outcome) => outcome.status)).toEqual([
+        'fulfilled',
+        'fulfilled',
+        'rejected',
+      ]);
+      expect(outcomes[2]).toMatchObject({
+        reason: { status: 429 },
+      });
+      expect(runCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it('marks runs whose lease has lapsed as failed with the interrupted reason', async () => {
+      const now = new Date('2026-12-15T10:00:00.000Z');
+      const orphan = generationRun();
+      orphan.status = GenerationRunStatus.RUNNING;
+      runFind.mockResolvedValue([orphan]);
+
+      await expect(service.recoverInterruptedRuns(now)).resolves.toBe(1);
+
+      expect(runFind).toHaveBeenCalledWith({
+        where: {
+          status: In(['pending', 'running']),
+          updatedAt: LessThan(new Date(now.getTime() - 900_000)),
+        },
+      });
+      expect(runSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: runId,
+          status: GenerationRunStatus.FAILED,
+          completedAt: now,
+          errorCount: 1,
+          failureSummary: expect.stringContaining(
+            'GENERATION_INTERRUPTED',
+          ) as unknown,
+        }),
+      );
+      expect(recordEvent).toHaveBeenCalledWith(
+        runId,
+        GENERATION_PHASES.FAILED,
+        expect.stringContaining('GENERATION_INTERRUPTED'),
+      );
+    });
+
+    it('uses GENERATION_RUN_LEASE_SECONDS as the lease', async () => {
+      process.env[lease] = '60';
+      const now = new Date('2026-12-15T10:00:00.000Z');
+
+      await service.recoverInterruptedRuns(now);
+
+      expect(runFind).toHaveBeenCalledWith({
+        where: {
+          status: In(['pending', 'running']),
+          updatedAt: LessThan(new Date(now.getTime() - 60_000)),
+        },
+      });
+    });
+
+    it('saves nothing when no run is orphaned', async () => {
+      await expect(service.recoverInterruptedRuns(new Date())).resolves.toBe(0);
+      expect(runSave).not.toHaveBeenCalled();
+      expect(recordEvent).not.toHaveBeenCalled();
+    });
+
+    it('runs recovery at application start-up', async () => {
+      const orphan = generationRun();
+      orphan.status = GenerationRunStatus.PENDING;
+      runFind.mockResolvedValue([orphan]);
+
+      await service.onApplicationBootstrap();
+
+      expect(runFind).toHaveBeenCalledTimes(1);
+      expect(runSave).toHaveBeenCalledWith(
+        expect.objectContaining({ status: GenerationRunStatus.FAILED }),
+      );
+      expect(loggerWarn).toHaveBeenCalledWith({
+        event: 'interrupted_generations_recovered',
+        count: 1,
+      });
+    });
+
+    it('logs and continues when start-up recovery cannot read runs', async () => {
+      runFind.mockRejectedValue(new Error('database unavailable'));
+
+      await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+      expect(loggerError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'interrupted_generation_recovery_failed',
+        }),
+      );
+    });
   });
 });

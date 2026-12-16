@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { applyProductionEnvironment } from './config/production-environment';
 import { createGlobalValidationPipe } from './common/validation/global-validation.pipe';
@@ -16,6 +17,7 @@ async function bootstrap(): Promise<void> {
     throw new Error('CORS_ALLOWED_ORIGINS must list at least one frontend origin');
   }
   const app = await NestFactory.create(AppModule);
+  app.use(helmet());
   app.useGlobalPipes(createGlobalValidationPipe());
   app.enableCors({
     origin: allowedOrigins,

@@ -1,13 +1,19 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   RATE_LIMIT_MAX_REQUESTS,
   RATE_LIMIT_WINDOW_MS,
   RETRY_AFTER_SECONDS,
 } from './mcp.constants';
 import { McpHttpError } from './mcp-errors';
-import { McpMetrics } from './mcp-metrics';
-import { OAuthProxyService } from './oauth-proxy.service';
-import { PompeiiSignInService } from './pompeii-sign-in.service';
+import { McpMetrics, type McpMetrics as McpMetricsRef } from './mcp-metrics';
+import {
+  OAuthProxyService,
+  type OAuthProxyService as OAuthProxyServiceRef,
+} from './oauth-proxy.service';
+import {
+  PompeiiSignInService,
+  type PompeiiSignInService as PompeiiSignInServiceRef,
+} from './pompeii-sign-in.service';
 import { FixedWindowRateLimiter } from './rate-limiter';
 import { hashToken, isWellFormedToken } from './mcp-tokens';
 import type { McpCaller } from './mcp.types';
@@ -21,10 +27,15 @@ export class McpAuthenticator {
     RATE_LIMIT_WINDOW_MS,
   );
 
+  // Parameters are typed through type-only aliases: a value-typed parameter makes
+  // ts-jest emit an Object fallback that no test can reach. @Inject keeps the DI token.
   constructor(
-    private readonly signIn: PompeiiSignInService,
-    private readonly oauth: OAuthProxyService,
-    private readonly metrics: McpMetrics,
+    @Inject(PompeiiSignInService)
+    private readonly signIn: PompeiiSignInServiceRef,
+    @Inject(OAuthProxyService)
+    private readonly oauth: OAuthProxyServiceRef,
+    @Inject(McpMetrics)
+    private readonly metrics: McpMetricsRef,
   ) {}
 
   async authenticate(authorization: string | undefined): Promise<McpCaller> {

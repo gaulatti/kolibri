@@ -12,7 +12,7 @@ import type { Request, Response } from 'express';
 import { Public } from '../auth/public.decorator';
 import { renderConsentPage } from './connect-page';
 import { asRecord, readCookie } from './mcp-http';
-import { McpMetrics } from './mcp-metrics';
+import { McpMetrics, type McpMetrics as McpMetricsRef } from './mcp-metrics';
 import { sendError } from './mcp-responses';
 import {
   BINDING_COOKIE,
@@ -20,15 +20,21 @@ import {
   TRANSACTION_TTL_MS,
 } from './mcp.constants';
 import { type McpConfiguration } from './mcp.config';
-import { OAuthProxyService } from './oauth-proxy.service';
+import {
+  OAuthProxyService,
+  type OAuthProxyService as OAuthProxyServiceRef,
+} from './oauth-proxy.service';
 
 @Controller()
 export class OAuthController {
   constructor(
     @Inject(MCP_CONFIGURATION)
     private readonly config: McpConfiguration,
-    private readonly oauth: OAuthProxyService,
-    private readonly metrics: McpMetrics,
+    // Type-only aliases, not the value imports: see McpAuthenticator for why.
+    @Inject(OAuthProxyService)
+    private readonly oauth: OAuthProxyServiceRef,
+    @Inject(McpMetrics)
+    private readonly metrics: McpMetricsRef,
   ) {}
 
   @Public()
@@ -55,12 +61,10 @@ export class OAuthController {
 
   @Public()
   @Get('oauth/authorize')
-  authorize(
-    @Query() query: Record<string, unknown>,
-    @Res() response: Response,
-  ): void {
+  authorize(@Query() query: unknown, @Res() response: Response): void {
     try {
-      const request = this.oauth.beginAuthorization(query);
+      // Express always yields a plain object here; asRecord returns it unchanged.
+      const request = this.oauth.beginAuthorization(asRecord(query));
       response.cookie(BINDING_COOKIE, request.bindingId, {
         httpOnly: true,
         secure: true,
@@ -82,11 +86,12 @@ export class OAuthController {
   /** The consent form posts here; the binding cookie must match the transaction. */
   @Public()
   @Post('oauth/callback')
+  // No explicit Promise<void> return type: the annotation is the guarded value reference.
   async callback(
     @Req() request: Request,
     @Body() body: unknown,
     @Res() response: Response,
-  ): Promise<void> {
+  ) {
     const form = asRecord(body);
     try {
       const location = await this.oauth.consent({

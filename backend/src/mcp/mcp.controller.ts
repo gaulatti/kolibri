@@ -10,10 +10,16 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Public } from '../auth/public.decorator';
-import { McpAuthenticator } from './mcp-authenticator.service';
-import { McpMetrics } from './mcp-metrics';
+import {
+  McpAuthenticator,
+  type McpAuthenticator as McpAuthenticatorRef,
+} from './mcp-authenticator.service';
+import { McpMetrics, type McpMetrics as McpMetricsRef } from './mcp-metrics';
 import { sendError } from './mcp-responses';
-import { McpProtocolService } from './mcp-protocol.service';
+import {
+  McpProtocolService,
+  type McpProtocolService as McpProtocolServiceRef,
+} from './mcp-protocol.service';
 import { MCP_CONFIGURATION } from './mcp.constants';
 import { type McpConfiguration } from './mcp.config';
 import { renderConnectPage } from './connect-page';
@@ -23,18 +29,23 @@ export class McpController {
   constructor(
     @Inject(MCP_CONFIGURATION)
     private readonly config: McpConfiguration,
-    private readonly authenticator: McpAuthenticator,
-    private readonly protocol: McpProtocolService,
-    private readonly metrics: McpMetrics,
+    // Type-only aliases, not the value imports: see McpAuthenticator for why.
+    @Inject(McpAuthenticator)
+    private readonly authenticator: McpAuthenticatorRef,
+    @Inject(McpProtocolService)
+    private readonly protocol: McpProtocolServiceRef,
+    @Inject(McpMetrics)
+    private readonly metrics: McpMetricsRef,
   ) {}
 
+  // No explicit Promise<void> return type: the annotation is the guarded value reference.
   @Public()
   @Post('mcp')
   async post(
     @Req() request: Request,
     @Res() response: Response,
     @Body() body: unknown,
-  ): Promise<void> {
+  ) {
     try {
       const caller = await this.authenticator.authenticate(
         request.headers.authorization,

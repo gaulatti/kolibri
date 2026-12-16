@@ -14,7 +14,10 @@ import {
 import { type McpConfiguration } from './mcp.config';
 import { McpHttpError } from './mcp-errors';
 import { hashToken, randomToken, safeEqual } from './mcp-tokens';
-import { PompeiiSignInService } from './pompeii-sign-in.service';
+import {
+  PompeiiSignInService,
+  type PompeiiSignInService as PompeiiSignInServiceRef,
+} from './pompeii-sign-in.service';
 
 type Client = Expiring & { clientId: string; redirectUris: string[] };
 type Transaction = Expiring & {
@@ -74,7 +77,9 @@ export class OAuthProxyService {
   constructor(
     @Inject(MCP_CONFIGURATION)
     private readonly config: McpConfiguration,
-    private readonly signIn: PompeiiSignInService,
+    // Type-only alias, not the value import: see McpAuthenticator for why.
+    @Inject(PompeiiSignInService)
+    private readonly signIn: PompeiiSignInServiceRef,
   ) {}
 
   protectedResourceMetadata(): Record<string, unknown> {

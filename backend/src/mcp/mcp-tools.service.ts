@@ -1,15 +1,32 @@
-import { Injectable } from '@nestjs/common';
-import { DesignSystemsService } from '../design-systems/design-systems.service';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  DesignSystemsService,
+  type DesignSystemsService as DesignSystemsServiceRef,
+} from '../design-systems/design-systems.service';
 import type { DesignSystemView } from '../design-systems/design-system.view';
 import { GenerationHistoryQueryDto } from '../generation/dto/generation-history-query.dto';
-import { GenerationHistoryService } from '../generation/generation-history.service';
+import {
+  GenerationHistoryService,
+  type GenerationHistoryService as GenerationHistoryServiceRef,
+} from '../generation/generation-history.service';
 import type { GenerationHistoryItem } from '../generation/generation-history.types';
-import { GenerationService } from '../generation/generation.service';
+import {
+  GenerationService,
+  type GenerationService as GenerationServiceRef,
+} from '../generation/generation.service';
 import { GenerationRunStatus } from '../persistence/entities';
 import { asRecord } from './mcp-http';
-import { McpAuditService } from './mcp-audit.service';
+import {
+  McpAuditService,
+  type McpAuditService as McpAuditServiceRef,
+} from './mcp-audit.service';
 import { SCOPE_GENERATIONS_WRITE, SCOPE_LIBRARIES_READ } from './mcp.constants';
-import { McpMetrics, type ToolName, type ToolOutcome } from './mcp-metrics';
+import {
+  McpMetrics,
+  type McpMetrics as McpMetricsRef,
+  type ToolName,
+  type ToolOutcome,
+} from './mcp-metrics';
 import { RPC_INVALID_PARAMS, RpcError, type McpCaller } from './mcp.types';
 
 type ToolRun = (
@@ -43,12 +60,18 @@ const UNTRUSTED_NOTE =
 export class McpToolsService {
   private readonly tools: Tool[];
 
+  // Type-only aliases, not the value imports: see McpAuthenticator for why.
   constructor(
-    private readonly designSystems: DesignSystemsService,
-    private readonly generations: GenerationService,
-    private readonly history: GenerationHistoryService,
-    private readonly audit: McpAuditService,
-    private readonly metrics: McpMetrics,
+    @Inject(DesignSystemsService)
+    private readonly designSystems: DesignSystemsServiceRef,
+    @Inject(GenerationService)
+    private readonly generations: GenerationServiceRef,
+    @Inject(GenerationHistoryService)
+    private readonly history: GenerationHistoryServiceRef,
+    @Inject(McpAuditService)
+    private readonly audit: McpAuditServiceRef,
+    @Inject(McpMetrics)
+    private readonly metrics: McpMetricsRef,
   ) {
     this.tools = [
       {

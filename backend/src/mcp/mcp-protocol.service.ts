@@ -1,7 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { McpHttpError } from './mcp-errors';
 import { asRecord } from './mcp-http';
-import { McpToolsService } from './mcp-tools.service';
+import {
+  McpToolsService,
+  type McpToolsService as McpToolsServiceRef,
+} from './mcp-tools.service';
 import {
   MCP_PROTOCOL_VERSION,
   MCP_SERVER_NAME,
@@ -17,7 +20,11 @@ import {
 /** Stateless JSON-RPC dispatch for one Streamable HTTP message. */
 @Injectable()
 export class McpProtocolService {
-  constructor(private readonly tools: McpToolsService) {}
+  // Type-only alias, not the value import: see McpAuthenticator for why.
+  constructor(
+    @Inject(McpToolsService)
+    private readonly tools: McpToolsServiceRef,
+  ) {}
 
   async handle(
     body: unknown,

@@ -8,7 +8,11 @@ import {
   type PompeiiAuthorization,
   type PompeiiAuthorizer,
 } from './pompeii-authorizer';
-import { McpMetrics, type AuthDecision } from './mcp-metrics';
+import {
+  McpMetrics,
+  type McpMetrics as McpMetricsRef,
+  type AuthDecision,
+} from './mcp-metrics';
 
 export type SignInResult =
   | { decision: 'allow'; user: AuthenticatedUser; scopes: readonly string[] }
@@ -25,7 +29,9 @@ export class PompeiiSignInService {
     private readonly authorizer: PompeiiAuthorizer,
     @InjectRepository(UserReference)
     private readonly users: Repository<UserReference>,
-    private readonly metrics: McpMetrics,
+    // Type-only alias, not the value import: see McpAuthenticator for why.
+    @Inject(McpMetrics)
+    private readonly metrics: McpMetricsRef,
   ) {}
 
   async signIn(token: string): Promise<SignInResult> {

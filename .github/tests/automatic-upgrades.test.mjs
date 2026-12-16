@@ -24,7 +24,8 @@ test('resolution failure cannot turn required PR approval into a skipped passing
   const gate = workflow.jobs['approve-and-merge'];
   assert.equal(gate.if, 'always()');
   for (const result of ['failure', 'cancelled', 'skipped']) {
-    const context = {github: {event_name: 'pull_request_target', event: {pull_request: {draft: false}}},
+    const context = {github: {event_name: 'pull_request_target', repository: 'gaulatti/kolibri',
+      event: {pull_request: {draft: false, head: {repo: {full_name: 'gaulatti/kolibri'}}}}},
       needs: {'assess-intent': {result}, 'resolve-clouseau': {result, outputs: {}}}};
     assert.equal(evaluate(gate.name, context).coerceString(), 'approve-and-merge');
     assert.equal(allowed(gate.steps[0].if, context), true);

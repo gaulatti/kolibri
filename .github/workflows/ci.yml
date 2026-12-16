@@ -57,14 +57,16 @@ jobs:
       CLOUSEAU_ENGINE_DIGEST: ${{ needs.resolve-clouseau.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
-        if: &verify-code >-
+        if: >-
           github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
           (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Check out this run frozen Clouseau engine
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         uses: actions/checkout@v4
         with:
           repository: gaulatti/clouseau
@@ -72,63 +74,91 @@ jobs:
           path: .clouseau-ci
           persist-credentials: false
       - name: Verify the frozen Clouseau engine
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         uses: ./.clouseau-ci
         with:
           operation: verify-engine
       - uses: actions/setup-node@v4
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         with:
           node-version-file: .nvmrc
       - name: Set up Python for frozen shared tests
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
       - name: Install frozen shared test dependencies
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         run: python3 -m pip install --disable-pip-version-check -r .clouseau-ci/requirements-test.txt
       - name: Test approval policy
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         uses: ./.clouseau-ci
         with:
           operation: test
       - name: Test workflow routing
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         run: |
           npm ci --prefix .github/tests --ignore-scripts --no-audit --no-fund
           npm test --prefix .github/tests
       - name: Audit dependencies against the checked-in policy
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         run: |
           node --test scripts/audit/policy.test.mjs
           node scripts/audit/policy.mjs
       - name: Install backend dependencies
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         run: npm ci --prefix backend
       - name: Build backend
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         run: npm run build --prefix backend
       - name: Type-check frontend
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         run: |
           npm ci --prefix frontend
           npm run typecheck --prefix frontend
       - name: Test infrastructure
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         run: |
           npm ci --prefix infrastructure
           npm test --prefix infrastructure
       - name: Validate and test neutral contract
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         run: |
           npm run validate --prefix contract
           npm test --prefix contract
       - name: Run backend tests with source coverage
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         run: npm run test:coverage --prefix backend
       - name: Select the accepted base revision and its protected configuration
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -147,7 +177,9 @@ jobs:
             cp .github/clouseau.json "$RUNNER_TEMP/clouseau-base.json"
           fi
       - name: Measure the base revision's native coverage baseline
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         env:
           CLOUSEAU_ROOT: ${{ github.workspace }}/.clouseau-ci
         run: |
@@ -165,7 +197,9 @@ jobs:
           npx jest --coverage --coverageReporters=json --coverageReporters=text-summary --coverageProvider=v8 --testTimeout=30000 --collectCoverageFrom='**/*.ts' --coverageThreshold='{}'
           node "$CLOUSEAU_ROOT/bin/coverage-gate.cjs" totals coverage/coverage-final.json src istanbul > "$RUNNER_TEMP/baseline.json"
       - name: Enforce 100% line and branch coverage
-        if: *verify-code
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
         uses: ./.clouseau-ci
         with:
           operation: coverage
@@ -177,8 +211,9 @@ jobs:
           coverage-baseline: ${{ runner.temp }}/baseline.json
 
   assess-intent:
-    if: &review-event >-
-      (github.event_name == 'pull_request_target' && !github.event.pull_request.draft) ||
+    if: >-
+      (github.event_name == 'pull_request_target' && !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository) ||
       (github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/heads/policy-install/'))
     runs-on: ubuntu-latest
     timeout-minutes: 70
@@ -285,7 +320,7 @@ jobs:
           typesafe-key: ${{ secrets.TYPESAFE_API_KEY }}
 
   approve-and-merge:
-    name: ${{ ((github.event_name == 'pull_request_target' && !github.event.pull_request.draft) || (github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/heads/policy-install/'))) && 'approve-and-merge' || 'metadata-only-approval' }}
+    name: ${{ ((github.event_name == 'pull_request_target' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/heads/policy-install/'))) && 'approve-and-merge' || 'metadata-only-approval' }}
     needs: [assess-intent, resolve-clouseau]
     # Always resolve the job name; only trusted, ready PR events run its steps.
     # A failed assessment must still fail the required native approval check.
@@ -306,24 +341,34 @@ jobs:
     steps:
       - name: Require a completed assessment
         if: >-
-          ((github.event_name == 'pull_request_target' && !github.event.pull_request.draft) ||
+          ((github.event_name == 'pull_request_target' && !github.event.pull_request.draft &&
+          github.event.pull_request.head.repo.full_name == github.repository) ||
           (github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/heads/policy-install/'))) &&
           needs.assess-intent.result != 'success'
         run: exit 1
       - uses: actions/checkout@v4
-        if: *review-event
+        if: >-
+          (github.event_name == 'pull_request_target' && !github.event.pull_request.draft &&
+          github.event.pull_request.head.repo.full_name == github.repository) ||
+          (github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/heads/policy-install/'))
         with:
           ref: main
           persist-credentials: false
       - name: Check out this run frozen Clouseau engine
-        if: *review-event
+        if: >-
+          (github.event_name == 'pull_request_target' && !github.event.pull_request.draft &&
+          github.event.pull_request.head.repo.full_name == github.repository) ||
+          (github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/heads/policy-install/'))
         uses: actions/checkout@v4
         with:
           repository: gaulatti/clouseau
           ref: ${{ needs.resolve-clouseau.outputs.sha || '0000000000000000000000000000000000000000' }}
           path: .clouseau-ci
           persist-credentials: false
-      - if: *review-event
+      - if: >-
+          (github.event_name == 'pull_request_target' && !github.event.pull_request.draft &&
+          github.event.pull_request.head.repo.full_name == github.repository) ||
+          (github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/heads/policy-install/'))
         uses: ./.clouseau-ci
         with:
           operation: gate
@@ -375,7 +420,10 @@ jobs:
 
   finalize-merge:
     needs: [assess-intent, approve-and-merge, resolve-clouseau]
-    if: *review-event
+    if: >-
+      (github.event_name == 'pull_request_target' && !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/heads/policy-install/'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

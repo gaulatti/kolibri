@@ -29,7 +29,7 @@ for (const [label, c, verify, assess] of [
   ['deleted installer branch', context('push', {ref: 'refs/heads/policy-install/pr-24', deleted: true}), false, false],
   ['unrelated branch push', context('push', {ref: 'refs/heads/feature'}), false, false],
   ['PR metadata', context('pull_request_target'), false, true],
-  ['fork metadata', context('pull_request_target', {fork: true}), false, true],
+  ['fork metadata', context('pull_request_target', {fork: true}), false, false],
   ['draft metadata', context('pull_request_target', {draft: true}), false, false],
   ['comment', context('issue_comment'), false, false],
   ['manual verification', context('workflow_dispatch'), true, false],

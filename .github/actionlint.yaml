@@ -1,0 +1,4 @@
+# actionlint reads this file for the self-hosted runner labels that the deploy workflows use.
+self-hosted-runner:
+  labels:
+    - ci

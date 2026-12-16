@@ -7,27 +7,22 @@ const read = (relativePath: string): string =>
 
 describe("backend deployment logging", () => {
   const githubWorkflow = read(".github/workflows/backend-deploy.yml");
-  const gitlabWorkflow = read(".gitlab-ci.yml");
 
-  it.each([
-    ["GitHub", githubWorkflow],
-    ["GitLab", gitlabWorkflow],
-  ])("uses bounded host-local logs in %s", (_name, workflow) => {
-    expect(workflow).toContain("--log-driver=local");
-    expect(workflow).toContain("--log-opt max-size=10m");
-    expect(workflow).toContain("--log-opt max-file=3");
-    expect(workflow).not.toContain("awslogs");
-    expect(workflow).not.toContain("BACKEND_LOG_GROUP");
+  it("uses bounded host-local logs in GitHub", () => {
+    expect(githubWorkflow).toContain("--log-driver=local");
+    expect(githubWorkflow).toContain("--log-opt max-size=10m");
+    expect(githubWorkflow).toContain("--log-opt max-file=3");
+    expect(githubWorkflow).not.toContain("awslogs");
+    expect(githubWorkflow).not.toContain("BACKEND_LOG_GROUP");
   });
 
-  it("deploys from GitHub only after a green Kolibri CI run on main, and keeps GitLab manual", () => {
+  it("deploys from GitHub only after a green Kolibri CI run on main", () => {
     // gaulatti/kolibri#24-3: the deploy starts when CI completes on main and runs only for a green push.
     expect(githubWorkflow).toMatch(
       /on:\s*\n\s+workflow_run:\s*\n\s+workflows: \["Kolibri CI"\]\s*\n\s+types: \[completed\]\s*\n\s+branches: \[main\]\s*\n/,
     );
     expect(githubWorkflow).not.toMatch(/^\s+(push|pull_request|workflow_dispatch):/m);
     expect(githubWorkflow.match(/github\.event\.workflow_run\.conclusion == 'success'/g)).toHaveLength(2);
-    expect(gitlabWorkflow.match(/when: manual/g)).toHaveLength(6);
   });
 
   it("tags, pushes and deploys the image of the commit CI verified", () => {

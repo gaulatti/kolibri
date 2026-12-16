@@ -303,7 +303,7 @@ system secret and mounted AWS identity as the application container.
 
 ## CI/CD
 
-GitHub workflows and `.gitlab-ci.yml` implement equivalent flows.
+GitHub workflows in `.github/workflows/` implement the CI and deployment flows.
 
 ### Required protected secrets
 

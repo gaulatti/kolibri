@@ -11,6 +11,7 @@
     "dev": "react-router dev",
     "preview": "vite preview --outDir build/client",
     "storybook": "storybook dev -p 6006",
+    "test": "vitest run",
     "typecheck": "react-router typegen && tsc"
   },
   "dependencies": {
@@ -28,15 +29,20 @@
     "@storybook/addon-docs": "^10.5.5",
     "@storybook/react-vite": "^10.5.5",
     "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@types/semver": "^7.7.1",
     "@types/validate-npm-package-name": "^4.0.2",
+    "jsdom": "^29.1.1",
     "storybook": "^10.5.5",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
-    "vite": "^8.0.3"
+    "vite": "^8.0.3",
+    "vitest": "^5.1.2"
   },
   "version": "0.0.1"
 }

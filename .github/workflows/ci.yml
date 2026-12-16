@@ -136,6 +136,11 @@ jobs:
         run: |
           npm ci --prefix frontend
           npm run typecheck --prefix frontend
+      - name: Test frontend
+        if: >-
+          github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.pull_request == '' && !inputs.check_author)
+        run: npm run test --prefix frontend
       - name: Test infrastructure
         if: >-
           github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||

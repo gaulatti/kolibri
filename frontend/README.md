@@ -132,6 +132,6 @@ CloudFront provides SPA route fallback for paths such as `/design-systems/*`,
 other files receive `no-cache`, and every deployment invalidates the
 distribution.
 
-Both GitHub Actions and GitLab CI build and publish the frontend. Manual AWS CLI
-publishing is documented in the
+GitHub Actions builds and publishes the frontend after the Kolibri CI run on
+`main` passes. Manual AWS CLI publishing is documented in the
 [infrastructure deployment runbook](../infrastructure/README.md#manual-frontend-publishing).

@@ -2,7 +2,7 @@
 
 Kolibri's backend deploys the way Angelina, Pompeii and Alexandria do (gaulatti/kolibri#19):
 
-- a push to `main` that touches `backend/**` (or the workflow) runs `.github/workflows/backend-deploy.yml` on the Helix runner, which builds the image and pushes `ghcr.io/gaulatti/kolibri:<sha>`;
+- `.github/workflows/backend-deploy.yml` runs on the Helix runner when the Kolibri CI workflow completes for a push to `main` (`workflow_run`, gaulatti/kolibri#24-3). It deploys only a green run, and only that run's `head_sha`: it builds the image and pushes `ghcr.io/gaulatti/kolibri:<head_sha>`. A failed or cancelled CI run deploys nothing, and a backend-only change is not filtered out, so every green `main` commit redeploys;
 - an ssh step on Helix pulls that image, runs `npm run migration:run:prod`, and starts the container `kolibri-backend` on `127.0.0.1:3190` only (restart always, bounded local logs), then waits for the image health check (`/health`);
 - nginx on Helix proxies `https://api.kolibri.gaulatti.com` to `127.0.0.1:3190`, and Milano probes that public `/health` (gaulatti/milano 050ed26).
 
@@ -32,7 +32,7 @@ In production the entry is authoritative: `postgresql`, `storage` and `npm` are 
 
 - **Sign-in:** the backend verifies tokens against the Cognito user pool and app client named in the entry (`cognito`). To use the shared Macondo client (Google IdP) like the other gaulatti apps, put the Macondo pool id and client id there; I could not tell from the repository whether the ids in `.env.example` are Macondo's, so the entry must be filled by someone who knows. The frontend sign-in configuration is part of the frontend deploy follow-up.
 - **Database:** a dedicated `kolibri` role and database in Helix's PostgreSQL, created by `infrastructure/helix/provision-postgres.sh` (below). The container reaches it through `host.docker.internal` (the deploy adds the host gateway), so the entry's `postgresql.host` is `host.docker.internal`.
-- **Artifact storage:** unchanged, S3: the `storage` entry names a private bucket (existing practice; generation material is written to `<KOLIBRI_STACK_NAME or kolibri>/runs/<run-id>/`). The container uses the Helix host's AWS credentials mounted read-only at `/home/node/.aws`, as Angelina's does for Secrets Manager. A local volume was not chosen because the backend's S3 driver is the only production driver; if the CDK buckets are retired, a bucket must exist first.
+- **Artifact storage:** unchanged, S3: the `storage` entry names a private bucket (existing practice; generation material is written to `<KOLIBRI_STACK_NAME or kolibri>/runs/<run-id>/`). The container mounts one Kolibri-only credentials file, `/home/gaulatti/.config/kolibri/aws-credentials` on Helix, read-only at `/home/node/.aws/credentials` (`AWS_SHARED_CREDENTIALS_FILE` points there). The whole `~/.aws` directory is never mounted. A local volume was not chosen because the backend's S3 driver is the only production driver; if the CDK buckets are retired, a bucket must exist first.
 
 ## One-time setup on Helix and in GitHub
 
@@ -40,8 +40,9 @@ In production the entry is authoritative: `postgresql`, `storage` and `npm` are 
 2. **Database:** on Helix run `infrastructure/helix/provision-postgres.sh ghcr.io/gaulatti/kolibri:<a published sha>`. It creates the role and database and keeps the generated URL in `/home/gaulatti/.config/kolibri/database_url` (mode 0600); copy the password from it into the entry's `postgresql.password` without printing it.
 3. **Envelope entry:** add Kolibri's entry (shape above) under a new opaque key in the shared envelope, preserving the other applications' keys.
 4. **Repository secrets** (names only): `SECRET_ARN`, `UNIQUE_KEY`, `DEPLOYMENT_TOKEN` (already present), `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`; repository variable `AWS_REGION`. The `DEEPSEEK_API_KEY` and `TYPESAFE_API_KEY` secrets are unrelated to the deploy.
-5. **nginx:** install the staged config for `api.kolibri.gaulatti.com` proxying to `127.0.0.1:3190` (needs sudo: see gaulatti/kolibri#18).
-6. **First deploy:** run the workflow by hand (`workflow_dispatch`), then check `https://api.kolibri.gaulatti.com/health`.
+5. **AWS profile:** create `/home/gaulatti/.config/kolibri/aws-credentials` on Helix (mode 0600, readable by the container's `node` user) with a `[default]` profile for an AWS user that may read the shared envelope and the Design System runtime secret and use the artifact bucket (gaulatti/kolibri#24-4). The deploy stops before migrations if the file is missing.
+6. **nginx:** install the staged config for `api.kolibri.gaulatti.com` proxying to `127.0.0.1:3190` (needs sudo: see gaulatti/kolibri#18).
+7. **First deploy:** the workflow has no manual trigger. The first green Kolibri CI run on `main` deploys it; then check `https://api.kolibri.gaulatti.com/health`.
 
 ## After a deploy
 

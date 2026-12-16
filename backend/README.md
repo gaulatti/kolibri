@@ -141,9 +141,9 @@ The backend accepts only these runtime environment variables:
 | `DATABASE_*`            | No                     | Optional local-only PostgreSQL overrides for commands run outside Compose. Production reads the connection exclusively from Kolibri's envelope entry.                  |
 
 AWS credentials are not application environment variables. The AWS SDK uses its
-standard credential provider chain. The production container mounts the
-on-premises deployment user's `~/.aws` directory read-only at
-`/home/node/.aws`; the default profile in that directory must identify an AWS user that may read
+standard credential provider chain. The production container mounts only the
+Kolibri credentials file (`~/.config/kolibri/aws-credentials` on the host) read-only at
+`/home/node/.aws/credentials`; its default profile must identify an AWS user that may read
 the shared envelope and the Design System runtime secret and use the artifact bucket.
 
 There are deliberately no `DATABASE_*`, `STORAGE_*`, Figma-token, JWT, Google,

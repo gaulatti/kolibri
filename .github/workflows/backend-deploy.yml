@@ -5,11 +5,15 @@ name: Deploy backend
 # and starts the container on 127.0.0.1:3190 behind nginx. Its production settings come from its
 # entry of the shared Secrets Manager envelope (SECRET_ARN and UNIQUE_KEY). No ECR, AWS key pair
 # or CDK stack is needed.
+#
+# It deploys only what CI verified (gaulatti/kolibri#24-3): it starts when the Kolibri CI workflow
+# completes on main, and every job is skipped unless that run concluded success for a push. The
+# image is built from and tagged with the run's head_sha, never the branch head.
 on:
-  push:
+  workflow_run:
+    workflows: ["Kolibri CI"]
+    types: [completed]
     branches: [main]
-    paths: ['backend/**', '.github/workflows/backend-deploy.yml']
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,10 +25,17 @@ concurrency:
 
 jobs:
   build:
+    # Only a green push to main deploys. A failed or cancelled CI run skips every job here.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: [self-hosted, ci, Linux, X64]
     steps:
-      - name: Checkout code
+      - name: Checkout the verified commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -32,11 +43,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.DEPLOYMENT_TOKEN }}
       - name: Build Docker image
-        run: docker build --target runtime -t ghcr.io/${{ github.repository }}:${{ github.sha }} ./backend
+        run: docker build --target runtime -t ghcr.io/${{ github.repository }}:${{ github.event.workflow_run.head_sha }} ./backend
       - name: Push Docker image
-        run: docker push ghcr.io/${{ github.repository }}:${{ github.sha }}
+        run: docker push ghcr.io/${{ github.repository }}:${{ github.event.workflow_run.head_sha }}
 
   deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: [self-hosted, ci, Linux]
     needs: build
     steps:
@@ -45,7 +60,7 @@ jobs:
         env:
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.DEPLOYMENT_TOKEN }}
-          IMAGE_REF: ghcr.io/${{ github.repository }}:${{ github.sha }}
+          IMAGE_REF: ghcr.io/${{ github.repository }}:${{ github.event.workflow_run.head_sha }}
           AWS_REGION: ${{ vars.AWS_REGION }}
           SECRET_ARN: ${{ secrets.SECRET_ARN }}
           UNIQUE_KEY: ${{ secrets.UNIQUE_KEY }}
@@ -61,7 +76,13 @@ jobs:
             set -eu
 
             # Set inside sh: the login shell may be fish.
-            AWS_CREDS="$HOME/.aws"
+            # The only AWS material the container gets: one Kolibri-only credentials file
+            # (the owner creates its profile, gaulatti/kolibri#24-4). The whole ~/.aws directory is never mounted.
+            AWS_CREDS="$HOME/.config/kolibri/aws-credentials"
+            if [ ! -f "$AWS_CREDS" ]; then
+              echo "Missing $AWS_CREDS: create the Kolibri AWS profile on Helix first" >&2
+              exit 1
+            fi
 
             PORT=3190
             NAME=kolibri-backend
@@ -75,7 +96,7 @@ jobs:
 
             # The database and the production settings are reached from inside the container:
             # PostgreSQL through host.docker.internal, the settings through the shared envelope.
-            COMMON="--add-host host.docker.internal:host-gateway -e NODE_ENV=production -e AWS_REGION=$AWS_REGION -e SECRET_ARN=$SECRET_ARN -e UNIQUE_KEY=$UNIQUE_KEY -v $AWS_CREDS:/home/node/.aws:ro"
+            COMMON="--add-host host.docker.internal:host-gateway -e NODE_ENV=production -e AWS_REGION=$AWS_REGION -e SECRET_ARN=$SECRET_ARN -e UNIQUE_KEY=$UNIQUE_KEY -e AWS_SHARED_CREDENTIALS_FILE=/home/node/.aws/credentials -v $AWS_CREDS:/home/node/.aws/credentials:ro"
 
             # Migrations first: a failed migration stops the deploy before the running backend is touched.
             docker run --rm $COMMON "$IMAGE_REF" npm run migration:run:prod

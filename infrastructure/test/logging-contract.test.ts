@@ -20,14 +20,31 @@ describe("backend deployment logging", () => {
     expect(workflow).not.toContain("BACKEND_LOG_GROUP");
   });
 
-  it("deploys from GitHub only on main for backend changes or by hand, and keeps GitLab manual", () => {
-    // gaulatti/kolibri#19: the Helix pattern deploys on a push to main that touches the backend
-    // (or the workflow itself), and can also be started by hand.
+  it("deploys from GitHub only after a green Kolibri CI run on main, and keeps GitLab manual", () => {
+    // gaulatti/kolibri#24-3: the deploy starts when CI completes on main and runs only for a green push.
     expect(githubWorkflow).toMatch(
-      /on:\s*\n\s+push:\s*\n\s+branches: \[main\]\s*\n\s+paths: \['backend\/\*\*', '\.github\/workflows\/backend-deploy\.yml'\]\s*\n\s+workflow_dispatch:/,
+      /on:\s*\n\s+workflow_run:\s*\n\s+workflows: \["Kolibri CI"\]\s*\n\s+types: \[completed\]\s*\n\s+branches: \[main\]\s*\n/,
     );
-    expect(githubWorkflow).not.toMatch(/pull_request/);
+    expect(githubWorkflow).not.toMatch(/^\s+(push|pull_request|workflow_dispatch):/m);
+    expect(githubWorkflow.match(/github\.event\.workflow_run\.conclusion == 'success'/g)).toHaveLength(2);
     expect(gitlabWorkflow.match(/when: manual/g)).toHaveLength(6);
+  });
+
+  it("tags, pushes and deploys the image of the commit CI verified", () => {
+    // gaulatti/kolibri#24-3: the image tag equals workflow_run.head_sha, never the branch head.
+    const tags = githubWorkflow.match(/ghcr\.io\/\$\{\{ github\.repository \}\}:\$\{\{ [^}]+ \}\}/g) ?? [];
+    expect(tags).toHaveLength(3);
+    for (const tag of tags) expect(tag).toContain("github.event.workflow_run.head_sha");
+    expect(githubWorkflow).not.toContain("github.sha");
+    expect(githubWorkflow).toContain("ref: ${{ github.event.workflow_run.head_sha }}");
+  });
+
+  it("mounts only the Kolibri credentials file into the container, never the whole ~/.aws", () => {
+    // gaulatti/kolibri#24-3: one Kolibri-only credentials file, read-only, at the SDK's default path.
+    const mounts = githubWorkflow.match(/-v [^\s"]+/g) ?? [];
+    expect(mounts).toEqual(["-v $AWS_CREDS:/home/node/.aws/credentials:ro"]);
+    expect(githubWorkflow).toContain('AWS_CREDS="$HOME/.config/kolibri/aws-credentials"');
+    expect(githubWorkflow).not.toContain("$HOME/.aws");
   });
 
   it("keeps the Helix script one sh -c block with no single quote inside it", () => {

@@ -80,8 +80,8 @@ Database credentials, S3 bucket, registry, and presigned lifetime are not
 backend environment variables. They are loaded from the system secret.
 
 AWS access keys are not application variables. The SDK uses the standard AWS
-credential chain. Production mounts the deployment account's AWS config at
-`/home/node/.aws:ro`.
+credential chain. Production mounts only the Kolibri credentials file at
+`/home/node/.aws/credentials:ro`.
 
 ### Frontend `.env.local` / CI build variables
 

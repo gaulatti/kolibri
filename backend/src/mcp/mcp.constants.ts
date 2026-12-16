@@ -12,6 +12,11 @@ export const MAX_STORE_ENTRIES = 1000;
 export const RETRY_AFTER_SECONDS = 5;
 export const RATE_LIMIT_WINDOW_MS = 60_000;
 export const RATE_LIMIT_MAX_REQUESTS = 60;
+/** Failed sign-ins (malformed or denied credentials) one client may make per window. */
+export const FAILED_SIGN_IN_MAX = 10;
+export const FAILED_SIGN_IN_WINDOW_MS = 60_000;
+/** Client key used when the caller does not supply an address. */
+export const ANONYMOUS_CLIENT = 'anonymous';
 export const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
 export const AUTHORIZATION_CODE_TTL_MS = 60 * 1000;
 export const TRANSACTION_TTL_MS = 10 * 60 * 1000;

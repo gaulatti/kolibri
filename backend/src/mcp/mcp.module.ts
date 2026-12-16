@@ -4,6 +4,7 @@ import { DesignSystemsModule } from '../design-systems/design-systems.module';
 import { GenerationModule } from '../generation/generation.module';
 import { UserReference } from '../persistence/entities';
 import { McpAuditService } from './mcp-audit.service';
+import { FailedSignInGuard } from './failed-sign-in-guard';
 import { McpAuthenticator } from './mcp-authenticator.service';
 import { McpController } from './mcp.controller';
 import { McpMetrics } from './mcp-metrics';
@@ -30,6 +31,7 @@ import { UnconfiguredPompeiiAuthorizer } from './pompeii-authorizer';
     },
     { provide: POMPEII_AUTHORIZER, useClass: UnconfiguredPompeiiAuthorizer },
     McpMetrics,
+    FailedSignInGuard,
     McpAuditService,
     PompeiiSignInService,
     McpAuthenticator,

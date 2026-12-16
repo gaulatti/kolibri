@@ -37,7 +37,7 @@ describe('PompeiiSignInService', () => {
       decision: 'undecidable',
     });
     expect(metrics.render()).toContain(
-      'mcp_auth_decisions_total{decision="deny"} 1',
+      'kolibri_mcp_auth_total{result="deny"} 1',
     );
   });
 

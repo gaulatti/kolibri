@@ -64,6 +64,7 @@ describe('McpController', () => {
     );
     expect(authenticator.authenticate).toHaveBeenCalledWith(
       'Bearer token-value-12345678901234',
+      'anonymous',
     );
     expect(protocol.handle).toHaveBeenCalledWith(
       { jsonrpc: '2.0', id: 1, method: 'ping' },
@@ -75,7 +76,23 @@ describe('McpController', () => {
       id: 1,
       result: {},
     });
-    expect(metrics.render()).toContain('mcp_requests_total{outcome="ok"} 1');
+    expect(metrics.render()).toContain(
+      'kolibri_mcp_requests_total{outcome="ok"} 1',
+    );
+  });
+
+  it('keys failed sign-in limits by the caller address', async () => {
+    authenticator.authenticate.mockResolvedValue({ kind: 'pat' });
+    protocol.handle.mockResolvedValue(undefined);
+    const request = {
+      headers: { authorization: 'Bearer token-value-12345678901234' },
+      ip: '203.0.113.7',
+    } as unknown as Request;
+    await controller.post(request, fakeResponse() as unknown as Response, {});
+    expect(authenticator.authenticate).toHaveBeenCalledWith(
+      'Bearer token-value-12345678901234',
+      '203.0.113.7',
+    );
   });
 
   it('answers a notification with 202 and no body', async () => {
@@ -141,7 +158,7 @@ describe('McpController', () => {
     expect(response.set).toHaveBeenCalledWith('Allow', 'POST');
     expect(response.status).toHaveBeenCalledWith(405);
     expect(metrics.render()).toContain(
-      'mcp_requests_total{outcome="method_not_allowed"} 1',
+      'kolibri_mcp_requests_total{outcome="method_not_allowed"} 1',
     );
   });
 

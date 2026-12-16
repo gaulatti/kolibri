@@ -23,6 +23,7 @@ import {
 import { SCOPE_GENERATIONS_WRITE, SCOPE_LIBRARIES_READ } from './mcp.constants';
 import {
   McpMetrics,
+  OTHER,
   type McpMetrics as McpMetricsRef,
   type ToolName,
   type ToolOutcome,
@@ -37,7 +38,7 @@ type ToolRun = (
 type ToolOutput = { outcome: ToolOutcome; payload: Record<string, unknown> };
 
 type Tool = {
-  name: Exclude<ToolName, 'unknown'>;
+  name: Exclude<ToolName, typeof OTHER>;
   description: string;
   inputSchema: Record<string, unknown>;
   readOnly: boolean;
@@ -154,13 +155,13 @@ export class McpToolsService {
       {
         name: 'start_generation',
         description:
-          'Start a generation. Dry run by default: the first call changes nothing and returns confirmText. Apply by repeating the call with apply true and confirm set to confirmText exactly. Not available to personal access tokens.',
+          'Start a generation. Dry run by default: a call with dry_run true (or omitted) changes nothing and returns confirmText. Apply by repeating the call with dry_run false and confirm set to confirmText exactly. Not available to personal access tokens.',
         inputSchema: {
           type: 'object',
           properties: {
             designSystemId: { type: 'string', format: 'uuid' },
             publishToNpm: { type: 'boolean' },
-            apply: { type: 'boolean' },
+            dry_run: { type: 'boolean', default: true },
             confirm: { type: 'string' },
           },
           required: ['designSystemId'],
@@ -218,8 +219,8 @@ export class McpToolsService {
     caller: McpCaller,
   ): Promise<ToolOutput> {
     const designSystemId = requireUuid(input, 'designSystemId');
-    const publishToNpm = optionalBoolean(input, 'publishToNpm');
-    const apply = optionalBoolean(input, 'apply');
+    const publishToNpm = optionalBoolean(input, 'publishToNpm', false);
+    const dryRun = optionalBoolean(input, 'dry_run', true);
     const confirmText = `START GENERATION ${designSystemId} PUBLISH=${publishToNpm}`;
     const audit = {
       action: 'generation.start' as const,
@@ -240,7 +241,7 @@ export class McpToolsService {
       };
     }
 
-    if (!apply) {
+    if (dryRun) {
       await this.designSystems.get(caller.user, designSystemId);
       return {
         outcome: 'dry_run',
@@ -250,7 +251,7 @@ export class McpToolsService {
           designSystemId,
           publishToNpm,
           confirmText,
-          next: 'Repeat this call with apply true and confirm set to confirmText exactly.',
+          next: 'Repeat this call with dry_run false and confirm set to confirmText exactly.',
         },
       };
     }
@@ -360,9 +361,13 @@ function requireStatus(value: unknown): GenerationRunStatus {
   return value as GenerationRunStatus;
 }
 
-function optionalBoolean(input: Record<string, unknown>, key: string): boolean {
+function optionalBoolean(
+  input: Record<string, unknown>,
+  key: string,
+  fallback: boolean,
+): boolean {
   const value = input[key];
-  if (value === undefined) return false;
+  if (value === undefined) return fallback;
   if (typeof value !== 'boolean') {
     throw new RpcError(RPC_INVALID_PARAMS, `${key} must be a boolean`);
   }

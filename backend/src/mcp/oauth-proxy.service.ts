@@ -4,6 +4,7 @@ import type { AuthenticatedUser } from '../auth/authenticated-user';
 import { BoundedStore, type Expiring } from './bounded-store';
 import {
   ACCESS_TOKEN_TTL_MS,
+  ANONYMOUS_CLIENT,
   AUTHORIZATION_CODE_TTL_MS,
   CLIENT_TTL_MS,
   MAX_STORE_ENTRIES,
@@ -13,7 +14,16 @@ import {
 } from './mcp.constants';
 import { type McpConfiguration } from './mcp.config';
 import { McpHttpError } from './mcp-errors';
-import { hashToken, randomToken, safeEqual } from './mcp-tokens';
+import {
+  FailedSignInGuard,
+  type FailedSignInGuard as FailedSignInGuardRef,
+} from './failed-sign-in-guard';
+import {
+  hashToken,
+  isAuthorizeToken,
+  randomToken,
+  safeEqual,
+} from './mcp-tokens';
 import {
   PompeiiSignInService,
   type PompeiiSignInService as PompeiiSignInServiceRef,
@@ -50,6 +60,7 @@ export type ConsentInput = {
   csrf: string;
   binding: string | undefined;
   pat: string;
+  client?: string;
 };
 
 export type TokenResponse = {
@@ -62,6 +73,11 @@ export type TokenResponse = {
 const MAX_REDIRECT_URI_LENGTH = 2048;
 const MAX_STATE_LENGTH = 512;
 const VERIFIER_SHAPE = /^[A-Za-z0-9._~-]{43,128}$/;
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+  'localhost',
+  '127.0.0.1',
+  '[::1]',
+]);
 
 @Injectable()
 export class OAuthProxyService {
@@ -80,6 +96,8 @@ export class OAuthProxyService {
     // Type-only alias, not the value import: see McpAuthenticator for why.
     @Inject(PompeiiSignInService)
     private readonly signIn: PompeiiSignInServiceRef,
+    @Inject(FailedSignInGuard)
+    private readonly failures: FailedSignInGuardRef,
   ) {}
 
   protectedResourceMetadata(): Record<string, unknown> {
@@ -187,7 +205,27 @@ export class OAuthProxyService {
     }
     this.transactions.take(input.transactionId, now);
 
+    const client = input.client ?? ANONYMOUS_CLIENT;
+    const verdict = this.failures.reserve(client);
+    if (!verdict.allowed) {
+      throw new McpHttpError(
+        429,
+        'rate_limited',
+        'rate_limited',
+        'Too many failed sign-in attempts',
+        verdict.retryAfterSeconds,
+      );
+    }
+    if (!isAuthorizeToken(input.pat)) {
+      throw new McpHttpError(
+        401,
+        'unauthorized',
+        'unauthorized',
+        'The personal access token is malformed',
+      );
+    }
     const result = await this.signIn.signIn(input.pat);
+    if (result.decision !== 'deny') this.failures.release(client);
     if (result.decision === 'deny') {
       throw new McpHttpError(
         403,
@@ -291,11 +329,20 @@ export class OAuthProxyService {
         'redirect_uri must be http(s)',
       );
     }
-    if (!this.config.redirectHosts.includes(parsed.hostname.toLowerCase())) {
+    const host = parsed.hostname.toLowerCase();
+    if (!this.config.redirectHosts.includes(host)) {
       throw invalid(
         400,
         'invalid_redirect_uri',
         'redirect host is not allowed',
+      );
+    }
+    // Plain http is allowed only to loopback hosts; every other host must use https.
+    if (parsed.protocol === 'http:' && !LOOPBACK_HOSTS.has(host)) {
+      throw invalid(
+        400,
+        'invalid_redirect_uri',
+        'redirect_uri must use https for non-loopback hosts',
       );
     }
   }

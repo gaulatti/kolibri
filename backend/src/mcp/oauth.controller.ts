@@ -10,9 +10,16 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Public } from '../auth/public.decorator';
+import { clientAddress } from './client-address';
 import { renderConsentPage } from './connect-page';
+import { McpHttpError } from './mcp-errors';
 import { asRecord, readCookie } from './mcp-http';
-import { McpMetrics, type McpMetrics as McpMetricsRef } from './mcp-metrics';
+import {
+  McpMetrics,
+  OTHER,
+  type McpMetrics as McpMetricsRef,
+  type OAuthStep,
+} from './mcp-metrics';
 import { sendError } from './mcp-responses';
 import {
   BINDING_COOKIE,
@@ -54,7 +61,9 @@ export class OAuthController {
   register(@Body() body: unknown, @Res() response: Response): void {
     try {
       response.status(201).json(this.oauth.register(body));
+      this.metrics.recordOAuth('register', 'ok');
     } catch (error) {
+      this.recordOAuthFailure('register', error);
       sendError(response, this.metrics, error, this.config.publicUrl);
     }
   }
@@ -78,7 +87,9 @@ export class OAuthController {
           csrf: request.csrf,
         }),
       );
+      this.metrics.recordOAuth('authorize', 'ok');
     } catch (error) {
+      this.recordOAuthFailure('authorize', error);
       sendError(response, this.metrics, error, this.config.publicUrl);
     }
   }
@@ -99,10 +110,13 @@ export class OAuthController {
         csrf: stringField(form.csrf),
         binding: readCookie(request.headers.cookie, BINDING_COOKIE),
         pat: stringField(form.pat),
+        client: clientAddress(request),
       });
       response.clearCookie(BINDING_COOKIE, { path: '/oauth' });
-      response.redirect(302, location);
+      response.redirect(303, location);
+      this.metrics.recordOAuth('callback', 'ok');
     } catch (error) {
+      this.recordOAuthFailure('callback', error);
       sendError(response, this.metrics, error, this.config.publicUrl);
     }
   }
@@ -113,9 +127,17 @@ export class OAuthController {
     try {
       response.set('Cache-Control', 'no-store');
       response.json(this.oauth.exchangeCode(asRecord(body)));
+      this.metrics.recordOAuth('token', 'ok');
     } catch (error) {
+      this.recordOAuthFailure('token', error);
       sendError(response, this.metrics, error, this.config.publicUrl);
     }
+  }
+
+  /** Counts a refused OAuth step by its HTTP outcome; unexpected failures count as other. */
+  private recordOAuthFailure(step: OAuthStep, error: unknown): void {
+    const result = error instanceof McpHttpError ? error.outcome : OTHER;
+    this.metrics.recordOAuth(step, result);
   }
 }
 

@@ -14,6 +14,24 @@ export class FixedWindowRateLimiter {
     private readonly capacity = MAX_STORE_ENTRIES,
   ) {}
 
+  /** Reports whether the key is over its limit without counting a new attempt. */
+  peek(key: string, now: number): RateLimitVerdict {
+    const window = this.windows.get(key);
+    if (!window || window.resetAt <= now || window.count < this.limit) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((window.resetAt - now) / 1000)),
+    };
+  }
+
+  /** Gives back one counted attempt. */
+  release(key: string): void {
+    const window = this.windows.get(key);
+    if (window && window.count > 0) window.count -= 1;
+  }
+
   consume(key: string, now: number): RateLimitVerdict {
     let window = this.windows.get(key);
     if (!window || window.resetAt <= now) {

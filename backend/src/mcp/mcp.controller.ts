@@ -15,6 +15,7 @@ import {
   type McpAuthenticator as McpAuthenticatorRef,
 } from './mcp-authenticator.service';
 import { McpMetrics, type McpMetrics as McpMetricsRef } from './mcp-metrics';
+import { clientAddress } from './client-address';
 import { sendError } from './mcp-responses';
 import {
   McpProtocolService,
@@ -49,6 +50,7 @@ export class McpController {
     try {
       const caller = await this.authenticator.authenticate(
         request.headers.authorization,
+        clientAddress(request),
       );
       const reply = await this.protocol.handle(body, caller);
       this.metrics.recordRequest('ok');

@@ -254,7 +254,7 @@ describe('McpToolsService', () => {
     it('refuses a personal access token before any state is read or changed', async () => {
       const result = await tools.call(
         'start_generation',
-        { designSystemId: DESIGN_ID, apply: true, confirm: 'x' },
+        { designSystemId: DESIGN_ID, dry_run: false, confirm: 'x' },
         patCaller,
       );
       expect(result.isError).toBe(true);
@@ -304,10 +304,39 @@ describe('McpToolsService', () => {
       expect(designSystems.get).toHaveBeenCalledWith(user, DESIGN_ID);
     });
 
+    it('treats an explicit dry_run true as a dry run that changes nothing', async () => {
+      designSystems.get.mockResolvedValue(designView);
+      const result = await tools.call(
+        'start_generation',
+        { designSystemId: DESIGN_ID, dry_run: true, confirm: 'anything' },
+        oauthCaller(WRITE_SCOPES),
+      );
+      expect(textOf(result)).toMatchObject({
+        status: 'dry_run',
+        changed: false,
+        confirmText: `START GENERATION ${DESIGN_ID} PUBLISH=false`,
+      });
+      expect(generations.queue).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+    });
+
+    it('refuses a write with dry_run false and a missing confirm text', async () => {
+      const result = await tools.call(
+        'start_generation',
+        { designSystemId: DESIGN_ID, dry_run: false },
+        oauthCaller(WRITE_SCOPES),
+      );
+      expect(textOf(result)).toMatchObject({
+        status: 'refused_confirmation',
+        changed: false,
+      });
+      expect(generations.queue).not.toHaveBeenCalled();
+    });
+
     it('refuses an apply whose confirm text is not the verbatim confirm text', async () => {
       const result = await tools.call(
         'start_generation',
-        { designSystemId: DESIGN_ID, apply: true, confirm: 'please' },
+        { designSystemId: DESIGN_ID, dry_run: false, confirm: 'please' },
         oauthCaller(WRITE_SCOPES),
       );
       expect(result.isError).toBe(true);
@@ -329,7 +358,12 @@ describe('McpToolsService', () => {
       const confirm = `START GENERATION ${DESIGN_ID} PUBLISH=true`;
       const result = await tools.call(
         'start_generation',
-        { designSystemId: DESIGN_ID, publishToNpm: true, apply: true, confirm },
+        {
+          designSystemId: DESIGN_ID,
+          publishToNpm: true,
+          dry_run: false,
+          confirm,
+        },
         oauthCaller(WRITE_SCOPES),
       );
       expect(generations.queue).toHaveBeenCalledWith(user, DESIGN_ID, true);
@@ -354,7 +388,7 @@ describe('McpToolsService', () => {
         'start_generation',
         {
           designSystemId: DESIGN_ID,
-          apply: true,
+          dry_run: false,
           confirm: `START GENERATION ${DESIGN_ID} PUBLISH=false`,
         },
         oauthCaller(WRITE_SCOPES),
@@ -365,7 +399,7 @@ describe('McpToolsService', () => {
 
     it.each([
       [{ designSystemId: DESIGN_ID, publishToNpm: 'yes' }],
-      [{ designSystemId: DESIGN_ID, apply: 'true' }],
+      [{ designSystemId: DESIGN_ID, dry_run: 'false' }],
       [{ designSystemId: 'bad' }],
     ])(
       'rejects malformed write arguments %p as invalid params',

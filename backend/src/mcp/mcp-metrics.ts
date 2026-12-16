@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
+/** Label value used for anything outside a closed set. */
+export const OTHER = 'other';
+
 export const REQUEST_OUTCOMES = [
   'ok',
   'bad_request',
@@ -9,9 +12,10 @@ export const REQUEST_OUTCOMES = [
   'method_not_allowed',
   'rate_limited',
   'unavailable',
+  OTHER,
 ] as const;
 
-export const AUTH_DECISIONS = [
+export const AUTH_RESULTS = [
   'allow',
   'deny',
   'undecidable',
@@ -19,6 +23,7 @@ export const AUTH_DECISIONS = [
   'missing',
   'oauth_token',
   'rate_limited',
+  OTHER,
 ] as const;
 
 export const TOOL_NAMES = [
@@ -26,10 +31,10 @@ export const TOOL_NAMES = [
   'get_library',
   'list_generations',
   'start_generation',
-  'unknown',
+  OTHER,
 ] as const;
 
-export const TOOL_OUTCOMES = [
+export const TOOL_RESULTS = [
   'ok',
   'error',
   'forbidden',
@@ -37,67 +42,125 @@ export const TOOL_OUTCOMES = [
   'refused_confirmation',
   'dry_run',
   'queued',
+  OTHER,
+] as const;
+
+export const OAUTH_STEPS = [
+  'register',
+  'authorize',
+  'callback',
+  'token',
+  OTHER,
+] as const;
+
+export const OAUTH_RESULTS = [
+  'ok',
+  'bad_request',
+  'forbidden',
+  'unavailable',
+  OTHER,
 ] as const;
 
 export type RequestOutcome = (typeof REQUEST_OUTCOMES)[number];
-export type AuthDecision = (typeof AUTH_DECISIONS)[number];
+export type AuthDecision = (typeof AUTH_RESULTS)[number];
 export type ToolName = (typeof TOOL_NAMES)[number];
-export type ToolOutcome = (typeof TOOL_OUTCOMES)[number];
+export type ToolOutcome = (typeof TOOL_RESULTS)[number];
+export type OAuthStep = (typeof OAUTH_STEPS)[number];
+export type OAuthResult = (typeof OAUTH_RESULTS)[number];
 
-function zeroed<const L extends readonly string[]>(
-  labels: L,
-): Record<L[number], number> {
-  const counts = {} as Record<L[number], number>;
-  for (const label of labels) counts[label as L[number]] = 0;
-  return counts;
+/**
+ * One counter family whose label values come only from closed sets. A value
+ * outside its set is counted under `other`, so user input never becomes a label.
+ */
+class ClosedCounter {
+  private readonly counts = new Map<string, number>();
+
+  constructor(
+    readonly name: string,
+    private readonly labels: readonly string[],
+    private readonly sets: readonly (readonly string[])[],
+  ) {
+    for (const combination of this.combinations(0, [])) {
+      this.counts.set(combination.join('\u0000'), 0);
+    }
+  }
+
+  increment(...values: string[]): void {
+    const normalized = values.map((value, index) =>
+      this.sets[index].includes(value) ? value : OTHER,
+    );
+    // Every combination of closed values is seeded in the constructor, so the key exists.
+    const key = normalized.join('\u0000');
+    this.counts.set(key, (this.counts.get(key) as number) + 1);
+  }
+
+  render(): string[] {
+    const lines = [`# TYPE ${this.name} counter`];
+    for (const [key, count] of this.counts) {
+      const values = key.split('\u0000');
+      const pairs = this.labels.map(
+        (label, index) => `${label}="${values[index]}"`,
+      );
+      lines.push(`${this.name}{${pairs.join(',')}} ${count}`);
+    }
+    return lines;
+  }
+
+  private combinations(index: number, prefix: string[]): string[][] {
+    if (index === this.sets.length) return [prefix];
+    return this.sets[index].flatMap((value) =>
+      this.combinations(index + 1, [...prefix, value]),
+    );
+  }
 }
 
-/** Three counters whose label values come only from the closed sets above. */
+/** Four counter families with closed label sets, rendered in Prometheus text format. */
 @Injectable()
 export class McpMetrics {
-  private readonly requests = zeroed(REQUEST_OUTCOMES);
-  private readonly authDecisions = zeroed(AUTH_DECISIONS);
-  private readonly toolCalls: Record<ToolName, Record<ToolOutcome, number>> = {
-    list_design_systems: zeroed(TOOL_OUTCOMES),
-    get_library: zeroed(TOOL_OUTCOMES),
-    list_generations: zeroed(TOOL_OUTCOMES),
-    start_generation: zeroed(TOOL_OUTCOMES),
-    unknown: zeroed(TOOL_OUTCOMES),
-  };
+  private readonly requests = new ClosedCounter(
+    'kolibri_mcp_requests_total',
+    ['outcome'],
+    [REQUEST_OUTCOMES],
+  );
+  private readonly authDecisions = new ClosedCounter(
+    'kolibri_mcp_auth_total',
+    ['result'],
+    [AUTH_RESULTS],
+  );
+  private readonly toolCalls = new ClosedCounter(
+    'kolibri_mcp_tool_calls_total',
+    ['tool', 'result'],
+    [TOOL_NAMES, TOOL_RESULTS],
+  );
+  private readonly oauthSteps = new ClosedCounter(
+    'kolibri_mcp_oauth_total',
+    ['step', 'result'],
+    [OAUTH_STEPS, OAUTH_RESULTS],
+  );
 
-  recordRequest(outcome: RequestOutcome): void {
-    this.requests[outcome] += 1;
+  recordRequest(outcome: string): void {
+    this.requests.increment(outcome);
   }
 
-  recordAuthDecision(decision: AuthDecision): void {
-    this.authDecisions[decision] += 1;
+  recordAuthDecision(result: string): void {
+    this.authDecisions.increment(result);
   }
 
-  recordToolCall(tool: ToolName, outcome: ToolOutcome): void {
-    this.toolCalls[tool][outcome] += 1;
+  recordToolCall(tool: string, result: string): void {
+    this.toolCalls.increment(tool, result);
+  }
+
+  recordOAuth(step: string, result: string): void {
+    this.oauthSteps.increment(step, result);
   }
 
   render(): string {
     const lines = [
-      '# TYPE mcp_requests_total counter',
-      ...Object.entries(this.requests).map(
-        ([outcome, count]) =>
-          `mcp_requests_total{outcome="${outcome}"} ${count}`,
-      ),
-      '# TYPE mcp_auth_decisions_total counter',
-      ...Object.entries(this.authDecisions).map(
-        ([decision, count]) =>
-          `mcp_auth_decisions_total{decision="${decision}"} ${count}`,
-      ),
-      '# TYPE mcp_tool_calls_total counter',
+      ...this.requests.render(),
+      ...this.authDecisions.render(),
+      ...this.toolCalls.render(),
+      ...this.oauthSteps.render(),
     ];
-    for (const [tool, outcomes] of Object.entries(this.toolCalls)) {
-      for (const [outcome, count] of Object.entries(outcomes)) {
-        lines.push(
-          `mcp_tool_calls_total{tool="${tool}",outcome="${outcome}"} ${count}`,
-        );
-      }
-    }
     return `${lines.join('\n')}\n`;
   }
 }

@@ -122,7 +122,11 @@ describe('OAuthController', () => {
   it('passes the binding cookie to consent and redirects to the client on success', async () => {
     oauth.consent.mockResolvedValue('https://claude.ai/cb?code=abc');
     const request = {
-      headers: { cookie: 'kolibri_mcp_binding=bind-1' },
+      headers: {
+        cookie: 'kolibri_mcp_binding=bind-1',
+        'x-real-ip': '10.0.0.9',
+      },
+      socket: { remoteAddress: '127.0.0.1' },
     } as unknown as Request;
     const response = fakeResponse();
     await controller.callback(
@@ -135,12 +139,13 @@ describe('OAuthController', () => {
       csrf: 'csrf-1',
       binding: 'bind-1',
       pat: 'pat_x',
+      client: '10.0.0.9',
     });
     expect(response.clearCookie).toHaveBeenCalledWith('kolibri_mcp_binding', {
       path: '/oauth',
     });
     expect(response.redirect).toHaveBeenCalledWith(
-      302,
+      303,
       'https://claude.ai/cb?code=abc',
     );
   });
@@ -165,6 +170,7 @@ describe('OAuthController', () => {
       csrf: '',
       binding: undefined,
       pat: '',
+      client: 'anonymous',
     });
     expect(response.redirect).not.toHaveBeenCalled();
     expect(response.status).toHaveBeenCalledWith(400);
@@ -205,6 +211,65 @@ describe('OAuthController', () => {
     expect(() =>
       controller.token({}, fakeResponse() as unknown as Response),
     ).toThrow('unexpected');
-    expect(metrics.render()).toContain('mcp_requests_total{outcome="ok"} 0');
+    expect(metrics.render()).toContain(
+      'kolibri_mcp_requests_total{outcome="ok"} 0',
+    );
+    expect(metrics.render()).toContain(
+      'kolibri_mcp_oauth_total{step="token",result="other"} 1',
+    );
+  });
+
+  it('records one oauth step metric per register, authorize, callback and token call', async () => {
+    oauth.register.mockReturnValue({ client_id: 'c' });
+    controller.register({}, fakeResponse() as unknown as Response);
+    oauth.beginAuthorization.mockReturnValue({
+      transactionId: 'tx',
+      bindingId: 'bind',
+      csrf: 'csrf',
+    });
+    controller.authorize({}, fakeResponse() as unknown as Response);
+    oauth.consent.mockResolvedValue('https://claude.ai/cb?code=abc');
+    await controller.callback(
+      { headers: { cookie: 'kolibri_mcp_binding=bind' } } as unknown as Request,
+      { transaction_id: 'tx', csrf: 'csrf', pat: 'p' },
+      fakeResponse() as unknown as Response,
+    );
+    oauth.exchangeCode.mockReturnValue({ access_token: 't' });
+    controller.token({}, fakeResponse() as unknown as Response);
+    const output = metrics.render();
+    expect(output).toContain(
+      'kolibri_mcp_oauth_total{step="register",result="ok"} 1',
+    );
+    expect(output).toContain(
+      'kolibri_mcp_oauth_total{step="authorize",result="ok"} 1',
+    );
+    expect(output).toContain(
+      'kolibri_mcp_oauth_total{step="callback",result="ok"} 1',
+    );
+    expect(output).toContain(
+      'kolibri_mcp_oauth_total{step="token",result="ok"} 1',
+    );
+  });
+
+  it('labels a refused OAuth step with its HTTP outcome', async () => {
+    oauth.consent.mockRejectedValue(
+      new McpHttpError(503, 'unavailable', 'unavailable', 'later'),
+    );
+    await controller.callback(
+      { headers: {} } as unknown as Request,
+      {},
+      fakeResponse() as unknown as Response,
+    );
+    oauth.beginAuthorization.mockImplementation(() => {
+      throw new McpHttpError(400, 'bad_request', 'invalid_client', 'no');
+    });
+    controller.authorize({}, fakeResponse() as unknown as Response);
+    const output = metrics.render();
+    expect(output).toContain(
+      'kolibri_mcp_oauth_total{step="callback",result="unavailable"} 1',
+    );
+    expect(output).toContain(
+      'kolibri_mcp_oauth_total{step="authorize",result="bad_request"} 1',
+    );
   });
 });

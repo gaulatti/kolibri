@@ -12,6 +12,8 @@ describe('loadMcpConfiguration', () => {
       '127.0.0.1',
       'claude.ai',
       'claude.com',
+      'chatgpt.com',
+      'www.cursor.com',
     ]);
     expect(configuration.consentSecret).toHaveLength(32);
   });

@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 
 const DEFAULT_PUBLIC_URL = 'http://localhost:3000';
-const DEFAULT_REDIRECT_HOSTS = 'localhost,127.0.0.1,claude.ai,claude.com';
+const DEFAULT_REDIRECT_HOSTS =
+  'localhost,127.0.0.1,claude.ai,claude.com,chatgpt.com,www.cursor.com';
 
 export type McpConfiguration = {
   publicUrl: string;

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { FailedSignInGuard } from './failed-sign-in-guard';
 import { OAuthProxyService } from './oauth-proxy.service';
 import type { McpConfiguration } from './mcp.config';
 import type { PompeiiSignInService } from './pompeii-sign-in.service';
@@ -8,7 +9,7 @@ const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
 const VERIFIER = 'v'.repeat(43);
 const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url');
 const USER = { userReferenceId: 'user-1', cognitoSub: 'pompeii:alice' };
-const PAT = 'pat_' + 'a'.repeat(40);
+const PAT = 'pmp_pat_' + 'a'.repeat(43);
 
 function captured(action: () => unknown): unknown {
   try {
@@ -45,6 +46,7 @@ describe('OAuthProxyService', () => {
     service = new OAuthProxyService(
       configuration,
       signIn as unknown as PompeiiSignInService,
+      new FailedSignInGuard(),
     );
   });
 
@@ -116,6 +118,24 @@ describe('OAuthProxyService', () => {
         service.register({ redirect_uris: ['https://evil.test/cb'] }),
       ),
     ).toMatchObject({ status: 400, errorCode: 'invalid_redirect_uri' });
+  });
+
+  it('allows plain http only to loopback hosts and requires https for other allowlisted hosts', () => {
+    expect(
+      service.register({ redirect_uris: ['http://localhost:8080/cb'] }),
+    ).toMatchObject({ redirect_uris: ['http://localhost:8080/cb'] });
+    expect(
+      captured(() =>
+        service.register({ redirect_uris: ['http://claude.ai/cb'] }),
+      ),
+    ).toMatchObject({
+      status: 400,
+      errorCode: 'invalid_redirect_uri',
+      message: 'redirect_uri must use https for non-loopback hosts',
+    });
+    expect(
+      service.register({ redirect_uris: ['https://claude.ai/cb'] }),
+    ).toMatchObject({ redirect_uris: ['https://claude.ai/cb'] });
   });
 
   it('treats a non-object registration body as having no redirect URIs', () => {
@@ -496,5 +516,70 @@ describe('OAuthProxyService', () => {
     expect(captured(() => exchange(clientId, extra))).toMatchObject({
       status: 503,
     });
+  });
+
+  it('refuses a malformed pat at consent with 401 and no Authorize call, then 429 for the client', async () => {
+    const clientId = registerClient();
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const started = service.beginAuthorization(authorizeQuery(clientId));
+      expect(
+        await capturedAsync(
+          service.consent({
+            transactionId: started.transactionId,
+            csrf: started.csrf,
+            binding: started.bindingId,
+            pat: 'pmp_pat_short',
+            client: '192.0.2.77',
+          }),
+        ),
+      ).toMatchObject({ status: 401 });
+    }
+    const started = service.beginAuthorization(authorizeQuery(clientId));
+    const limited = await capturedAsync(
+      service.consent({
+        transactionId: started.transactionId,
+        csrf: started.csrf,
+        binding: started.bindingId,
+        pat: PAT,
+        client: '192.0.2.77',
+      }),
+    );
+    expect(limited).toMatchObject({ status: 429, outcome: 'rate_limited' });
+    expect(signIn.signIn).not.toHaveBeenCalled();
+  });
+
+  it('counts denied consent sign-ins toward the client limit', async () => {
+    const clientId = registerClient();
+    signIn.signIn.mockResolvedValue({ decision: 'deny' });
+    const statuses: unknown[] = [];
+    for (let attempt = 0; attempt < 11; attempt += 1) {
+      const started = service.beginAuthorization(authorizeQuery(clientId));
+      const error = (await capturedAsync(
+        service.consent({
+          transactionId: started.transactionId,
+          csrf: started.csrf,
+          binding: started.bindingId,
+          pat: PAT,
+          client: '192.0.2.78',
+        }),
+      )) as { status: number };
+      statuses.push(error.status);
+    }
+    expect(statuses.slice(0, 10)).toEqual(Array(10).fill(403));
+    expect(statuses[10]).toBe(429);
+    expect(signIn.signIn).toHaveBeenCalledTimes(10);
+  });
+
+  it('accepts an injected failed sign-in guard', () => {
+    const injected = new OAuthProxyService(
+      {
+        publicUrl: 'https://api.example.test',
+        redirectHosts: ['claude.ai'],
+        consentSecret: Buffer.from('test-secret'),
+      },
+      signIn as unknown as PompeiiSignInService,
+      new FailedSignInGuard(),
+    );
+    expect(injected).toBeInstanceOf(OAuthProxyService);
   });
 });

@@ -11,7 +11,7 @@ Configure these backend variables for the public deployment:
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `MCP_PUBLIC_URL` | Public origin used in discovery metadata and the connect page. | `http://localhost:3000` |
-| `MCP_OAUTH_REDIRECT_HOSTS` | Comma-separated hosts allowed as OAuth redirect targets. | `localhost,127.0.0.1,claude.ai,claude.com` |
+| `MCP_OAUTH_REDIRECT_HOSTS` | Comma-separated hosts allowed as OAuth redirect targets. Plain `http` is accepted only for loopback hosts (`localhost`, `127.0.0.1`, `[::1]`); every other host must use `https`. | `localhost,127.0.0.1,claude.ai,claude.com,chatgpt.com,www.cursor.com` |
 | `MCP_CONSENT_SECRET` | HMAC key for the consent form. When unset, a random key is generated per process, so in-progress sign-ins do not survive a restart. | random |
 
 Add the server to an MCP client with the endpoint `https://<public host>/mcp`. A client that supports OAuth discovers the server from `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`, registers itself at `/oauth/register`, and then runs the authorization-code flow with PKCE (`S256`):
@@ -20,21 +20,22 @@ Add the server to an MCP client with the endpoint `https://<public host>/mcp`. A
 2. The user enters a Pompeii personal access token on the consent page. `POST /oauth/callback` requires the binding cookie and the HMAC-signed form field. It asks Pompeii Authorize to decide, then redirects to the client with a one-use authorization code.
 3. `POST /oauth/token` exchanges the code, which is single-use and expires after 60 seconds, for a bearer access token valid for one hour.
 
-A browser that opens `GET /mcp` with `Accept: text/html` receives a connect page. Every other `GET /mcp` and every `DELETE /mcp` returns `405`.
+A browser that opens `GET /mcp` with `Accept: text/html` receives a connect page. Every other `GET /mcp` and every `DELETE /mcp` returns `405` with `Allow: POST`.
 
 Requests to `/mcp` carry `Authorization: Bearer <token>`. The server accepts either:
 
-- an OAuth access token issued by `/oauth/token` (kind `oauth`), or
-- a Pompeii personal access token sent directly (kind `pat`), which is checked with Pompeii Authorize on each request.
+- an OAuth access token issued by `/oauth/token` (kind `oauth`), which is checked locally and never sent to Pompeii, or
+- a Pompeii credential sent directly (kind `pat`), which is checked with Pompeii Authorize on each request. Only two shapes reach Authorize: a JWT (three base64url segments separated by dots), or a personal access token of the form `pmp_pat_` followed by exactly 43 base64url characters. Any other `pmp_pat_` value, and any other bearer value, is refused with `401` before any Authorize call.
 
 Responses:
 
 | Condition | Status |
 | --- | --- |
-| Missing header, or a token that does not match the expected shape (checked before any Authorize call) | `401` with `WWW-Authenticate` pointing at the protected-resource metadata |
+| Missing header, or a bearer value that is neither an issued OAuth token nor a JWT or well-formed `pmp_pat_` token (checked before any Authorize call) | `401` with `WWW-Authenticate` pointing at the protected-resource metadata |
 | Authorize denies the token | `403` |
 | Authorize is undecidable, or the transport fails | `503` with `Retry-After: 5` |
-| More than 60 requests per minute for one token | `429` with `Retry-After` |
+| More than 10 failed sign-ins from one client address within 60 seconds (malformed or denied credentials), on the bearer path and on the consent form. The client address is X-Real-IP (else the rightmost X-Forwarded-For entry) when the connection comes from a loopback or private proxy address, otherwise the connection address. Attempts are counted before Authorize is called. The client is refused before Authorize is called, and its issued OAuth tokens still work. | `429` with `Retry-After` |
+| More than 60 Authorize calls per minute for one token | `429` with `Retry-After` |
 
 ## Tools and permissions
 
@@ -51,20 +52,21 @@ Untrusted text: user-authored fields (design-system names and descriptions, pack
 
 ## Write rules
 
-- `start_generation` is a dry run unless `apply` is `true`. A dry run checks that the caller owns the design system, changes nothing, and returns `confirmText`.
-- To queue a run, repeat the call with `apply: true` and `confirm` set to `confirmText` exactly. Any other value returns `refused_confirmation` and changes nothing.
+- `start_generation` is a dry run unless `dry_run` is `false`. `dry_run` defaults to `true`. A dry run checks that the caller owns the design system, changes nothing, and returns `confirmText`.
+- To queue a run, repeat the call with `dry_run: false` and `confirm` set to `confirmText` exactly. Any other `confirm` value returns `refused_confirmation` and changes nothing. A non-boolean `dry_run` is an invalid-params error.
 - A personal access token cannot start a generation, dry run or applied. The call returns `refused_token`. Use the OAuth connector to write.
-- Each write attempt is audited through the `via: mcp` audit record, with the action, outcome, user reference, design system and run id. The record is a structured log line; it is not persisted in the database.
+- Each write attempt that reaches the write path, including a refused one (a PAT dry run records `refused_token`), is audited through the `via: mcp` audit record, with the action, outcome, user reference, design system and run id. The record is a structured log line; it is not persisted in the database.
 - Bulk writes are not available.
 
 ## Metrics
 
-Three counters are kept in process memory. Each label value comes from a closed set, so no user input becomes a label:
+Four counter families are kept in process memory. Each label value comes from a closed set. A value outside its set is counted under `other`, so no user input becomes a label:
 
 | Metric | Labels | Values |
 | --- | --- | --- |
-| `mcp_requests_total` | `outcome` | `ok`, `bad_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `rate_limited`, `unavailable` |
-| `mcp_auth_decisions_total` | `decision` | `allow`, `deny`, `undecidable`, `malformed`, `missing`, `oauth_token`, `rate_limited` |
-| `mcp_tool_calls_total` | `tool`, `outcome` | tool: `list_design_systems`, `get_library`, `list_generations`, `start_generation`, `unknown`; outcome: `ok`, `error`, `forbidden`, `refused_token`, `refused_confirmation`, `dry_run`, `queued` |
+| `kolibri_mcp_tool_calls_total` | `tool`, `result` | tool: `list_design_systems`, `get_library`, `list_generations`, `start_generation`, `other`; result: `ok`, `error`, `forbidden`, `refused_token`, `refused_confirmation`, `dry_run`, `queued`, `other` |
+| `kolibri_mcp_auth_total` | `result` | `allow`, `deny`, `undecidable`, `malformed`, `missing`, `oauth_token`, `rate_limited`, `other` |
+| `kolibri_mcp_oauth_total` | `step`, `result` | step: `register`, `authorize`, `callback`, `token`, `other`; result: `ok`, `bad_request`, `forbidden`, `unavailable`, `other` |
+| `kolibri_mcp_requests_total` | `outcome` | `ok`, `bad_request`, `unauthorized`, `forbidden`, `not_found`, `method_not_allowed`, `rate_limited`, `unavailable`, `other` |
 
 `McpMetrics.render()` emits them in Prometheus text format. No scrape endpoint is mounted yet.

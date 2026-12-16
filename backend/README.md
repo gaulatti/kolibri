@@ -74,7 +74,7 @@ directories, runs PostgreSQL migrations, starts the backend, and starts the
 frontend:
 
 ```bash
-cd /path/to/d424
+cd /path/to/kolibri
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env.local
 # Fill in the public Cognito identifiers in both localized files.

@@ -26,7 +26,11 @@ Start with the system documentation:
 | [`docs/neutral-contract-release.md`](docs/neutral-contract-release.md) | Private renderer-neutral schema, immutable release bundle, validation command, deterministic fixtures, and compatibility policy. |
 | [`docs/bleecker-toggle-conformance.md`](docs/bleecker-toggle-conformance.md) | Black-box Bleecker toggle-family proof, expected semantic output, portability decision, and consumer-owned boundaries. |
 | [`docs/figma-compatibility-prompt.md`](docs/figma-compatibility-prompt.md) | Canonical copy-ready Figma inventory, audit, repair, and validation prompt required before generation.                                                                        |
-| [`docs/operations.md`](docs/operations.md)                   | Configuration, local runtime, AWS/IAM, CI/CD, deployment behavior, smoke tests, backups, and troubleshooting.                                                                                |
+| [`docs/operations.md`](docs/operations.md)                   | Configuration ownership, local runtime, what is deployed where, CI, smoke tests, backups, and troubleshooting.                                                                                |
+| [`docs/self-hosting.md`](docs/self-hosting.md)               | Running your own instance: the AWS services required today (Cognito, Secrets Manager, S3), the setup order, and every environment variable.                                                   |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md)                         | Setting up, the checks to run, test naming rules, configuration in commits, and how to propose a change.                                                                                       |
+| [`SECURITY.md`](SECURITY.md)                                 | Supported versions and how to report a vulnerability privately.                                                                                                                                 |
+| [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)                   | Expected conduct in the project's spaces and how to report a concern.                                                                                                                           |
 | [`docs/mcp.md`](docs/mcp.md)                                 | Kolibri MCP server at `POST /mcp`: connecting through OAuth, tool and permission table, write rules, and metrics.                                                                            |
 | [`backend/README.md`](backend/README.md)                     | Backend architecture, authenticated generation flow, migrations, runtime variables, secrets, and local execution.                                                                            |
 | [`frontend/README.md`](frontend/README.md)                   | Public browser configuration, local development, Cognito callback ownership, and static publishing.                                                                                          |
@@ -70,6 +74,12 @@ To exercise the production runtime-configuration and artifact providers while re
 Infrastructure deployment configuration remains separate: copy `infrastructure/.env.example` to `infrastructure/.env` only when running CDK commands from that directory. There is intentionally no root environment template.
 
 Infrastructure bootstrap, deployment, runtime permissions, and frontend publishing instructions are in `infrastructure/README.md`.
+
+## Self-hosting, contributing and security
+
+- To run your own instance, read [`docs/self-hosting.md`](docs/self-hosting.md). Amazon Cognito, AWS Secrets Manager and Amazon S3 are required today.
+- To contribute, read [`CONTRIBUTING.md`](CONTRIBUTING.md) and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+- To report a vulnerability, follow [`SECURITY.md`](SECURITY.md). Do not open a public issue.
 
 ## Kolibri MCP server
 

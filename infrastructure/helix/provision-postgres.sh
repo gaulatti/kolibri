@@ -9,7 +9,7 @@ set -euo pipefail
 # authentication), the way Alexandria's was provisioned. The generated password is kept in a
 # 0600 file and is never printed. It is safe to rerun after both the role and the database exist.
 image="${1:?usage: provision-postgres.sh <kolibri image reference>}"
-config_dir=/home/gaulatti/.config/kolibri
+config_dir="${HOME}/.config/kolibri"
 url_file="$config_dir/database_url"
 postgres_uid="$(id -u postgres)"
 postgres_gid="$(id -g postgres)"

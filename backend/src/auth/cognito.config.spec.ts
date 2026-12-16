@@ -3,14 +3,14 @@ import { loadCognitoConfiguration } from './cognito.config';
 describe('Cognito configuration', () => {
   const environment: NodeJS.ProcessEnv = {
     AWS_REGION: 'us-east-1',
-    COGNITO_USER_POOL_ID: 'us-east-1_examplePool',
+    COGNITO_USER_POOL_ID: 'us-east-1_example-pool',
     COGNITO_APP_CLIENT_ID: 'example-client-id',
   };
 
   it('loads sanitized Cognito identifiers from the environment', () => {
     expect(loadCognitoConfiguration(environment)).toEqual({
       awsRegion: 'us-east-1',
-      userPoolId: 'us-east-1_examplePool',
+      userPoolId: 'us-east-1_example-pool',
       appClientId: 'example-client-id',
     });
   });

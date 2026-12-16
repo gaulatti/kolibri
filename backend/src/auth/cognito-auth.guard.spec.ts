@@ -111,7 +111,7 @@ describe('CognitoAuthGuard', () => {
 
   it('bypasses authentication only for an explicitly public route', async () => {
     const request: TestRequest = { headers: {} };
-    const controller = new HealthController();
+    const controller = new HealthController({ query: jest.fn() } as never);
 
     await expect(
       guard.canActivate(executionContext(request, controller, healthHandler)),

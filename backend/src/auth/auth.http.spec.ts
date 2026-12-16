@@ -4,6 +4,7 @@ import { Reflector, APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
+import { DataSource } from 'typeorm';
 import { GenerationController } from '../generation/generation.controller';
 import { GenerationEventsService } from '../generation/generation-events.service';
 import { GenerationHistoryService } from '../generation/generation-history.service';
@@ -30,6 +31,7 @@ describe('authentication HTTP boundary', () => {
   const queue = jest.fn();
   const authenticate = jest.fn();
   const generateReport = jest.fn();
+  const databaseQuery = jest.fn();
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
@@ -49,6 +51,7 @@ describe('authentication HTTP boundary', () => {
           useValue: { generate: generateReport },
         },
         { provide: AuthService, useValue: { authenticate } },
+        { provide: DataSource, useValue: { query: databaseQuery } },
         { provide: APP_GUARD, useClass: CognitoAuthGuard },
       ],
     }).compile();
@@ -64,7 +67,10 @@ describe('authentication HTTP boundary', () => {
 
   afterAll(async () => app.close());
 
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    databaseQuery.mockResolvedValue([{ '?column?': 1 }]);
+  });
 
   it('rejects the protected generation route before invoking generation', async () => {
     await request(httpServer)
@@ -85,6 +91,16 @@ describe('authentication HTTP boundary', () => {
       .get('/health')
       .expect(200)
       .expect({ status: 'ok' });
+    expect(authenticate).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 on the public health route when the database is down', async () => {
+    databaseQuery.mockRejectedValue(new Error('connection refused'));
+
+    await request(httpServer)
+      .get('/health')
+      .expect(503)
+      .expect({ status: 'unavailable' });
     expect(authenticate).not.toHaveBeenCalled();
   });
 

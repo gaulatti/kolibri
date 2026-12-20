@@ -29,8 +29,21 @@ describe('runtime namespace', () => {
     }
   });
 
-  it('uses the same local default for every namespace', () => {
+  it('uses the default outside production', () => {
     expect(runtimeNamespace({})).toBe('kolibri');
+    expect(runtimeNamespace({ NODE_ENV: 'test' })).toBe('kolibri');
+  });
+
+  it('requires an explicit stack name in production', () => {
+    expect(() => runtimeNamespace({ NODE_ENV: 'production' })).toThrow(
+      'KOLIBRI_STACK_NAME is required in production',
+    );
+    expect(
+      runtimeNamespace({
+        NODE_ENV: 'production',
+        KOLIBRI_STACK_NAME: 'InfrastructureStack',
+      }),
+    ).toBe('InfrastructureStack');
   });
 
   it('rejects names that cannot be CloudFormation stack names', () => {

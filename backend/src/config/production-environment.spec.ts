@@ -1,4 +1,8 @@
 import { applyProductionEnvironment } from './production-environment';
+import {
+  designSystemRuntimeSecretName,
+  generationStoragePrefix,
+} from './runtime-namespace';
 
 const PRODUCTION = {
   NODE_ENV: 'production',
@@ -27,6 +31,17 @@ const GOOD_ENTRY = {
 };
 
 describe('applyProductionEnvironment', () => {
+  it('resolves the production namespace to the InfrastructureStack runtime paths', () => {
+    const environment = {
+      NODE_ENV: 'production',
+      KOLIBRI_STACK_NAME: 'InfrastructureStack',
+    };
+    expect(designSystemRuntimeSecretName(environment)).toBe(
+      'InfrastructureStack/runtime/design-systems',
+    );
+    expect(generationStoragePrefix(environment)).toBe('InfrastructureStack');
+  });
+
   it('does nothing outside production, and reads no secret', async () => {
     const environment: NodeJS.ProcessEnv = { NODE_ENV: 'development' };
     const client = envelope(GOOD_ENTRY);

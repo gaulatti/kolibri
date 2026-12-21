@@ -51,6 +51,7 @@ describe('AppModule dependency graph', () => {
     process.env.KOLIBRI_RUNTIME_MODE = 'production';
     process.env.SECRET_ARN = 'arn:aws:secretsmanager:us-east-1:1:secret:shared';
     process.env.UNIQUE_KEY = 'opaque-kolibri-key';
+    process.env.KOLIBRI_STACK_NAME = 'InfrastructureStack';
     const send = jest
       .spyOn(SecretsManagerClient.prototype, 'send')
       .mockResolvedValue({

@@ -96,7 +96,7 @@ jobs:
 
             # The database and the production settings are reached from inside the container:
             # PostgreSQL through host.docker.internal, the settings through the shared envelope.
-            COMMON="--add-host host.docker.internal:host-gateway -e NODE_ENV=production -e AWS_REGION=$AWS_REGION -e SECRET_ARN=$SECRET_ARN -e UNIQUE_KEY=$UNIQUE_KEY -e AWS_SHARED_CREDENTIALS_FILE=/home/node/.aws/credentials -v $AWS_CREDS:/home/node/.aws/credentials:ro"
+            COMMON="--add-host host.docker.internal:host-gateway -e NODE_ENV=production -e KOLIBRI_STACK_NAME=InfrastructureStack -e AWS_REGION=$AWS_REGION -e SECRET_ARN=$SECRET_ARN -e UNIQUE_KEY=$UNIQUE_KEY -e AWS_SHARED_CREDENTIALS_FILE=/home/node/.aws/credentials -v $AWS_CREDS:/home/node/.aws/credentials:ro"
 
             # Migrations first: a failed migration stops the deploy before the running backend is touched.
             docker run --rm $COMMON "$IMAGE_REF" npm run migration:run:prod

@@ -49,6 +49,7 @@ describe('AppModule dependency graph', () => {
 
   it('compiles in production mode, selecting the AWS-backed providers from the envelope entry', async () => {
     process.env.KOLIBRI_RUNTIME_MODE = 'production';
+    process.env.KOLIBRI_STACK_NAME = 'InfrastructureStack';
     process.env.SECRET_ARN = 'arn:aws:secretsmanager:us-east-1:1:secret:shared';
     process.env.UNIQUE_KEY = 'opaque-kolibri-key';
     const send = jest

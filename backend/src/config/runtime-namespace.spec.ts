@@ -33,6 +33,37 @@ describe('runtime namespace', () => {
     expect(runtimeNamespace({})).toBe('kolibri');
   });
 
+  it('resolves the production namespace from InfrastructureStack', () => {
+    const environment = {
+      NODE_ENV: 'production',
+      KOLIBRI_STACK_NAME: 'InfrastructureStack',
+    };
+    expect(designSystemRuntimeSecretName(environment)).toBe(
+      'InfrastructureStack/runtime/design-systems',
+    );
+    expect(generationStoragePrefix(environment)).toBe('InfrastructureStack');
+  });
+
+  it('refuses to start in production when the namespace is unset', () => {
+    expect(() => runtimeNamespace({ NODE_ENV: 'production' })).toThrow(
+      'KOLIBRI_STACK_NAME is required in production',
+    );
+  });
+
+  it('refuses to start in production when the namespace is blank', () => {
+    expect(() =>
+      runtimeNamespace({
+        KOLIBRI_RUNTIME_MODE: 'production',
+        KOLIBRI_STACK_NAME: '   ',
+      }),
+    ).toThrow('KOLIBRI_STACK_NAME is required in production');
+  });
+
+  it('keeps the local default when the namespace is unset outside production', () => {
+    expect(runtimeNamespace({ NODE_ENV: 'development' })).toBe('kolibri');
+    expect(runtimeNamespace({ KOLIBRI_STACK_NAME: ' ' })).toBe('kolibri');
+  });
+
   it('rejects names that cannot be CloudFormation stack names', () => {
     expect(() => runtimeNamespace({ KOLIBRI_STACK_NAME: '../escape' })).toThrow(
       'KOLIBRI_STACK_NAME',

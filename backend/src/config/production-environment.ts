@@ -3,6 +3,7 @@ import {
   type SystemSecretClient,
 } from './kolibri-system-secret';
 import { runtimeMode } from './runtime-mode';
+import { runtimeNamespace } from './runtime-namespace';
 
 /**
  * In production the envelope entry is authoritative for the settings the
@@ -17,6 +18,10 @@ export async function applyProductionEnvironment(
   client?: SystemSecretClient,
 ): Promise<void> {
   if (runtimeMode(environment) !== 'production') return;
+
+  // The namespace names the runtime secret and the storage prefix, so it is
+  // checked before the envelope is read: a missing value stops the start.
+  runtimeNamespace(environment);
 
   const entry = await loadKolibriSystemSecret(environment, client);
   if (!entry) {

@@ -2,6 +2,7 @@ import {
   loadKolibriSystemSecret,
   type SystemSecretClient,
 } from './kolibri-system-secret';
+import { runtimeNamespace } from './runtime-namespace';
 import { runtimeMode } from './runtime-mode';
 
 /**
@@ -17,6 +18,8 @@ export async function applyProductionEnvironment(
   client?: SystemSecretClient,
 ): Promise<void> {
   if (runtimeMode(environment) !== 'production') return;
+  // Refuse to start without a runtime namespace, before any secret or AWS call.
+  runtimeNamespace(environment);
 
   const entry = await loadKolibriSystemSecret(environment, client);
   if (!entry) {

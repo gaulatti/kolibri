@@ -2,6 +2,7 @@ import { applyProductionEnvironment } from './production-environment';
 
 const PRODUCTION = {
   NODE_ENV: 'production',
+  KOLIBRI_STACK_NAME: 'InfrastructureStack',
   AWS_REGION: 'us-east-1',
   SECRET_ARN: 'arn:aws:secretsmanager:us-east-1:1:secret:shared',
   UNIQUE_KEY: 'opaque-kolibri-key',
@@ -63,8 +64,25 @@ describe('applyProductionEnvironment', () => {
 
   it('fails the start when production has no envelope configuration', async () => {
     await expect(
-      applyProductionEnvironment({ NODE_ENV: 'production' }),
+      applyProductionEnvironment({
+        NODE_ENV: 'production',
+        KOLIBRI_STACK_NAME: 'InfrastructureStack',
+      }),
     ).rejects.toThrow('Kolibri production system configuration is required');
+  });
+
+  it('refuses to start without a runtime namespace and reads no secret', async () => {
+    const environment: NodeJS.ProcessEnv = {
+      NODE_ENV: 'production',
+      AWS_REGION: 'us-east-1',
+      SECRET_ARN: 'arn:aws:secretsmanager:us-east-1:1:secret:shared',
+      UNIQUE_KEY: 'opaque-kolibri-key',
+    };
+    const client = envelope(GOOD_ENTRY);
+    await expect(
+      applyProductionEnvironment(environment, client),
+    ).rejects.toThrow('KOLIBRI_STACK_NAME');
+    expect(client.send).not.toHaveBeenCalled();
   });
 
   it.each([

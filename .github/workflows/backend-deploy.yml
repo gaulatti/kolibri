@@ -6,14 +6,12 @@ name: Deploy backend
 # entry of the shared Secrets Manager envelope (SECRET_ARN and UNIQUE_KEY). No ECR, AWS key pair
 # or CDK stack is needed.
 #
-# It deploys only what CI verified (gaulatti/kolibri#24-3): it starts when the Kolibri CI workflow
-# completes on main, and every job is skipped unless that run concluded success for a push. The
-# image is built from and tagged with the run's head_sha, never the branch head.
+# It starts on every push to main, or by hand, and does not wait for CI, which is switched off. The
+# image is built from and tagged with the commit that started it.
 on:
-  workflow_run:
-    workflows: ["Kolibri CI"]
-    types: [completed]
+  push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,17 +23,13 @@ concurrency:
 
 jobs:
   build:
-    # Only a green push to main deploys. A failed or cancelled CI run skips every job here.
-    if: >-
-      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, ci, Linux, X64]
     steps:
-      - name: Checkout the verified commit
+      - name: Checkout the commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -43,15 +37,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.DEPLOYMENT_TOKEN }}
       - name: Build Docker image
-        run: docker build --target runtime -t ghcr.io/${{ github.repository }}:${{ github.event.workflow_run.head_sha }} ./backend
+        run: docker build --target runtime -t ghcr.io/${{ github.repository }}:${{ github.sha }} ./backend
       - name: Push Docker image
-        run: docker push ghcr.io/${{ github.repository }}:${{ github.event.workflow_run.head_sha }}
+        run: docker push ghcr.io/${{ github.repository }}:${{ github.sha }}
 
   deploy:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, ci, Linux]
     needs: build
     steps:
@@ -60,7 +51,7 @@ jobs:
         env:
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.DEPLOYMENT_TOKEN }}
-          IMAGE_REF: ghcr.io/${{ github.repository }}:${{ github.event.workflow_run.head_sha }}
+          IMAGE_REF: ghcr.io/${{ github.repository }}:${{ github.sha }}
           AWS_REGION: ${{ vars.AWS_REGION }}
           SECRET_ARN: ${{ secrets.SECRET_ARN }}
           UNIQUE_KEY: ${{ secrets.UNIQUE_KEY }}

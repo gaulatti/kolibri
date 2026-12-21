@@ -2,7 +2,7 @@
 
 Kolibri's backend deploys the way Angelina, Pompeii and Alexandria do (gaulatti/kolibri#19):
 
-- `.github/workflows/backend-deploy.yml` runs on the Helix runner when the Kolibri CI workflow completes for a push to `main` (`workflow_run`, gaulatti/kolibri#24-3). It deploys only a green run, and only that run's `head_sha`: it builds the image and pushes `ghcr.io/gaulatti/kolibri:<head_sha>`. A failed or cancelled CI run deploys nothing, and a backend-only change is not filtered out, so every green `main` commit redeploys;
+- `.github/workflows/backend-deploy.yml` runs on the Helix runner on every push to `main`, or by hand. It does not wait for CI. It builds the image and pushes `ghcr.io/gaulatti/kolibri:<commit>`. Paths are not filtered, so every `main` commit redeploys;
 - an ssh step on Helix pulls that image, runs `npm run migration:run:prod`, and starts the container `kolibri-backend` on `127.0.0.1:3190` only (restart always, bounded local logs), then waits for the image health check (`/health`);
 - nginx on Helix proxies `https://api.kolibri.gaulatti.com` to `127.0.0.1:3190`, and Milano probes that public `/health` (gaulatti/milano 050ed26).
 

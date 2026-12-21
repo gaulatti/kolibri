@@ -1,11 +1,8 @@
 name: Deploy frontend
 
-# Runs after Kolibri CI passes on main, so a frontend change reaches S3 only once CI has verified it.
-# It can also be started by hand, which deploys the current main.
+# Runs on every push to main, or by hand. It does not wait for CI, which is switched off.
 on:
-  workflow_run:
-    workflows: ["Kolibri CI"]
-    types: [completed]
+  push:
     branches: [main]
   workflow_dispatch:
 
@@ -18,9 +15,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -33,10 +27,7 @@ jobs:
       VITE_COGNITO_DOMAIN: ${{ vars.VITE_COGNITO_DOMAIN }}
       VITE_COGNITO_CLIENT_ID: ${{ vars.VITE_COGNITO_CLIENT_ID }}
     steps:
-      # Deploy the exact commit the CI run verified, not whatever main points to by now.
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc

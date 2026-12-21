@@ -26,11 +26,10 @@ every environment variable.
 | AWS resources   | `infrastructure/` (AWS CDK, run locally)            | Cognito, the S3 buckets, CloudFront and Route 53 records.                            |
 | PostgreSQL      | Provisioned once on Helix by a script                | Helix's existing PostgreSQL server, reached from the container.                     |
 
-The backend deploys through `workflow_run` after a green `Kolibri CI` push run
-on `main`, for that run's `head_sha`. It has no manual trigger. The frontend
-deploys the same way, and can also be started by hand with `workflow_dispatch`,
-which deploys the current `main`. Merging to `main` therefore publishes both once
-CI is green. Nothing else is deployed automatically.
+The backend and the frontend deploy on every push to `main`, for the pushed
+commit. Both can also be started by hand with `workflow_dispatch`, which deploys
+the current `main`. Neither waits for CI, which is switched off. Nothing else is
+deployed automatically.
 
 ## Toolchain
 
@@ -124,10 +123,8 @@ docker compose config
 
 ## Backend deployment
 
-`backend-deploy.yml` starts from `workflow_run` when the `Kolibri CI` workflow
-completes on `main`. Every job is skipped unless that run concluded successfully
-for a push, so only verified code deploys. It has no manual trigger, and it
-builds and tags the image from the CI run's `head_sha`, never the branch head.
+`backend-deploy.yml` starts on a push to `main`, or by hand. It does not wait
+for CI. It builds and tags the image from the commit that started the run.
 It has two jobs, both on the Helix runner:
 
 1. **build:** build the image from `backend/` and push
@@ -158,9 +155,8 @@ the Kolibri credentials file at `/home/node/.aws/credentials:ro`, not the
 ## Frontend deployment
 
 `frontend-deploy.yml` runs in the `production` environment on `ubuntu-latest`.
-It starts from `workflow_run` after a green `Kolibri CI` push run on `main` and
-checks out that run's `head_sha`; it can also be started by hand with
-`workflow_dispatch`. Its steps:
+It starts on a push to `main`, or by hand with `workflow_dispatch`. It does not
+wait for CI. Its steps:
 
 1. check out, set up Node 24 and `npm ci` in `frontend/`;
 2. build the static client;

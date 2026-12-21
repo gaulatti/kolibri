@@ -16,22 +16,17 @@ describe("backend deployment logging", () => {
     expect(githubWorkflow).not.toContain("BACKEND_LOG_GROUP");
   });
 
-  it("deploys from GitHub only after a green Kolibri CI run on main", () => {
-    // gaulatti/kolibri#24-3: the deploy starts when CI completes on main and runs only for a green push.
-    expect(githubWorkflow).toMatch(
-      /on:\s*\n\s+workflow_run:\s*\n\s+workflows: \["Kolibri CI"\]\s*\n\s+types: \[completed\]\s*\n\s+branches: \[main\]\s*\n/,
-    );
-    expect(githubWorkflow).not.toMatch(/^\s+(push|pull_request|workflow_dispatch):/m);
-    expect(githubWorkflow.match(/github\.event\.workflow_run\.conclusion == 'success'/g)).toHaveLength(2);
+  it("deploys from GitHub on a push to main or by hand, without waiting for CI", () => {
+    expect(githubWorkflow).toMatch(/on:\s*\n\s+push:\s*\n\s+branches: \[main\]\s*\n\s+workflow_dispatch:\s*\n/);
+    expect(githubWorkflow).not.toMatch(/^\s+(workflow_run|pull_request):/m);
+    expect(githubWorkflow.match(/if: github\.ref == 'refs\/heads\/main'/g)).toHaveLength(2);
   });
 
-  it("tags, pushes and deploys the image of the commit CI verified", () => {
-    // gaulatti/kolibri#24-3: the image tag equals workflow_run.head_sha, never the branch head.
+  it("tags, pushes and deploys the image of the commit that started the run", () => {
     const tags = githubWorkflow.match(/ghcr\.io\/\$\{\{ github\.repository \}\}:\$\{\{ [^}]+ \}\}/g) ?? [];
     expect(tags).toHaveLength(3);
-    for (const tag of tags) expect(tag).toContain("github.event.workflow_run.head_sha");
-    expect(githubWorkflow).not.toContain("github.sha");
-    expect(githubWorkflow).toContain("ref: ${{ github.event.workflow_run.head_sha }}");
+    for (const tag of tags) expect(tag).toContain("github.sha");
+    expect(githubWorkflow).toContain("ref: ${{ github.sha }}");
   });
 
   it("mounts only the Kolibri credentials file into the container, never the whole ~/.aws", () => {

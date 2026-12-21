@@ -3,7 +3,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { UserReference } from '../persistence/entities';
+import { UserIdentity, UserReference } from '../persistence/entities';
 import {
   requestsPerMinute,
   THROTTLE_WINDOW_MS,
@@ -12,18 +12,24 @@ import { UserThrottlerGuard } from '../common/throttling/user-throttler.guard';
 import {
   COGNITO_CONFIGURATION,
   COGNITO_IDENTITY_PROVIDER_CLIENT,
+  COGNITO_POOL_LIST,
   COGNITO_USER_ADMINISTRATOR,
+  COGNITO_VERIFIED_EMAIL_READER,
 } from './auth.constants';
+import { AwsCognitoVerifiedEmailReader } from './cognito-verified-email';
 import { AwsCognitoUserAdministrator } from './cognito-user-administrator';
 import { AuthService } from './auth.service';
 import { CognitoAuthGuard } from './cognito-auth.guard';
-import { loadCognitoConfiguration } from './cognito.config';
+import {
+  loadCognitoConfiguration,
+  loadCognitoPools,
+} from './cognito.config';
 import { cognitoTokenVerifierProvider } from './cognito-token-verifier';
 import { HealthController } from './health.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([UserReference]),
+    TypeOrmModule.forFeature([UserReference, UserIdentity]),
     // Limits are resolved per request: production settings are applied from
     // the secret envelope after modules are loaded, so they are read late.
     ThrottlerModule.forRoot({
@@ -42,7 +48,15 @@ import { HealthController } from './health.controller';
       provide: COGNITO_CONFIGURATION,
       useFactory: () => loadCognitoConfiguration(process.env),
     },
+    {
+      provide: COGNITO_POOL_LIST,
+      useFactory: () => loadCognitoPools(process.env),
+    },
     cognitoTokenVerifierProvider,
+    {
+      provide: COGNITO_VERIFIED_EMAIL_READER,
+      useClass: AwsCognitoVerifiedEmailReader,
+    },
     {
       provide: COGNITO_IDENTITY_PROVIDER_CLIENT,
       inject: [COGNITO_CONFIGURATION],

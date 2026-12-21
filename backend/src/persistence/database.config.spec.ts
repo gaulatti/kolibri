@@ -33,8 +33,8 @@ describe('database configuration', () => {
       logging: false,
       ssl: { rejectUnauthorized: true },
     });
-    expect(options.entities).toHaveLength(4);
-    expect(options.migrations).toHaveLength(5);
+    expect(options.entities).toHaveLength(5);
+    expect(options.migrations).toHaveLength(6);
     expect(() => new DataSource(options)).not.toThrow();
   });
 
@@ -119,7 +119,7 @@ describe('database configuration', () => {
       username: 'kolibri',
       synchronize: false,
     });
-    expect(options.migrations).toHaveLength(5);
+    expect(options.migrations).toHaveLength(6);
   });
 
   it('allows explicit local PostgreSQL connection overrides', async () => {

@@ -1,3 +1,4 @@
+import { parseCognitoPools } from '../auth/cognito.config';
 import {
   loadKolibriSystemSecret,
   type SystemSecretClient,
@@ -29,12 +30,20 @@ export async function applyProductionEnvironment(
   }
 
   const cognito = objectField(entry, 'cognito');
-  const userPoolId = stringField(cognito, 'cognito.userPoolId', 'userPoolId');
-  const appClientId = stringField(
-    cognito,
-    'cognito.appClientId',
-    'appClientId',
-  );
+  // A pool list, when present, is authoritative; otherwise the single pool of
+  // the legacy fields is used, exactly as before the list existed.
+  const pools =
+    cognito.pools === undefined
+      ? undefined
+      : parseCognitoPools(cognito.pools, environment.AWS_REGION?.trim() ?? '');
+  const userPoolId =
+    pools === undefined
+      ? stringField(cognito, 'cognito.userPoolId', 'userPoolId')
+      : pools[0].userPoolId;
+  const appClientId =
+    pools === undefined
+      ? stringField(cognito, 'cognito.appClientId', 'appClientId')
+      : pools[0].appClientId;
   const origins = objectField(entry, 'cors').allowedOrigins;
   if (
     !Array.isArray(origins) ||
@@ -51,6 +60,17 @@ export async function applyProductionEnvironment(
 
   environment.COGNITO_USER_POOL_ID = userPoolId;
   environment.COGNITO_APP_CLIENT_ID = appClientId;
+  if (pools === undefined) {
+    delete environment.COGNITO_POOLS;
+  } else {
+    environment.COGNITO_POOLS = JSON.stringify(
+      pools.map(({ label, userPoolId, appClientId }) => ({
+        label,
+        userPoolId,
+        appClientId,
+      })),
+    );
+  }
   environment.CORS_ALLOWED_ORIGINS = origins
     .map((origin) => origin.trim())
     .join(',');

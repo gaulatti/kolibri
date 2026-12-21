@@ -229,6 +229,11 @@ export class KolibriMetrics {
     'Requests sent to Figma, by result.',
     ['result'],
   );
+  private readonly acceptedTokens = new CounterFamily(
+    'kolibri_auth_accepted_tokens_total',
+    'Access tokens accepted for an authenticated request, by configured Cognito pool.',
+    ['pool'],
+  );
   private readonly databaseReady = new GaugeFamily(
     'kolibri_database_ready',
     'Whether the last database probe succeeded (1) or failed (0).',
@@ -281,6 +286,11 @@ export class KolibriMetrics {
     this.figmaRequests.increment({ result });
   }
 
+  /** Once per accepted authenticated request, labelled with its configured pool. */
+  recordAcceptedToken(pool: string): void {
+    this.acceptedTokens.increment({ pool });
+  }
+
   setDatabaseReady(ready: boolean): void {
     this.databaseReady.set(ready ? 1 : 0);
   }
@@ -293,6 +303,7 @@ export class KolibriMetrics {
       ...this.generationDurations.render(),
       ...this.generationActive.render(),
       ...this.figmaRequests.render(),
+      ...this.acceptedTokens.render(),
       ...this.databaseReady.render(),
     ];
     return `${lines.join('\n')}\n`;

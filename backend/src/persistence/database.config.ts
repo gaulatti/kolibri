@@ -10,6 +10,7 @@ import { SeparateDesignSystemRuntimeConfiguration1785600000001 } from './migrati
 import { AddNpmPublicationTracking1785600000002 } from './migrations/1785600000002-AddNpmPublicationTracking';
 import { AddGenerationContract1785600000003 } from './migrations/1785600000003-AddGenerationContract';
 import { SnapshotGenerationContract1785600000004 } from './migrations/1785600000004-SnapshotGenerationContract';
+import { LinkVerifiedIdentities1785600000005 } from './migrations/1785600000005-LinkVerifiedIdentities';
 import { PERSISTENCE_ENTITIES } from './persistence.entities';
 
 const LOCAL_DOCKER_DATABASE_ENVIRONMENT: NodeJS.ProcessEnv = {
@@ -88,6 +89,7 @@ export function loadDatabaseOptions(
       AddNpmPublicationTracking1785600000002,
       AddGenerationContract1785600000003,
       SnapshotGenerationContract1785600000004,
+      LinkVerifiedIdentities1785600000005,
     ],
     migrationsTableName: 'kolibri_migrations',
     migrationsRun: false,

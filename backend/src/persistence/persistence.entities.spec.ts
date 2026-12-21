@@ -39,8 +39,19 @@ describe('persistence entity metadata', () => {
     expect(user.columns.map((column) => column.databaseName)).toEqual([
       'id',
       'cognito_sub',
+      'email',
       'created_at',
     ]);
+    expect(
+      user.indices.find((index) => index.name === 'UQ_user_references_email'),
+    ).toMatchObject({ isUnique: true, where: '"email" IS NOT NULL' });
+    const identity = dataSource.getMetadata('UserIdentity');
+    expect(identity.tableName).toBe('user_identities');
+    expect(
+      identity.relations.find(
+        (relation) => relation.propertyName === 'userReference',
+      ),
+    ).toMatchObject({ onDelete: 'CASCADE', isNullable: false });
     expect(user.indices.find((index) => index.isUnique)).toBeDefined();
   });
 
@@ -99,9 +110,18 @@ describe('persistence entity metadata', () => {
   });
 
   it('does not persist authentication credentials or unnecessary profile data', () => {
-    const databaseColumns = dataSource.entityMetadatas
-      .flatMap((metadata) => metadata.columns)
-      .map((column) => column.databaseName)
+    // The only email column allowed is the verified email used for identity
+    // linking (user_references.email). It is exempted by its table-qualified
+    // name; every other column is still checked against the policy.
+    const allowedEmailColumn = 'user_references.email';
+    const allColumns = dataSource.entityMetadatas.flatMap((metadata) =>
+      metadata.columns.map(
+        (column) => `${metadata.tableName}.${column.databaseName}`,
+      ),
+    );
+    expect(allColumns).toContain(allowedEmailColumn);
+    const databaseColumns = allColumns
+      .filter((column) => column !== allowedEmailColumn)
       .join(' ');
 
     expect(databaseColumns).not.toMatch(

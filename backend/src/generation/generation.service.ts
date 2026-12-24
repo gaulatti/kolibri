@@ -498,18 +498,19 @@ export class GenerationService implements OnApplicationBootstrap {
       });
       run.status = GenerationRunStatus.FAILED;
       run.completedAt = new Date();
-      run.failureSummary = SAFE_FAILURE_SUMMARY;
+      const figma = figmaFailure(error);
+      run.failureSummary = figma ?? SAFE_FAILURE_SUMMARY;
       run.errorCount += 1;
       await this.runs.save(run);
       await this.events.record(
         run.id,
         GENERATION_PHASES.DIAGNOSTIC_ERROR,
-        safeOperationalFailure(operation),
+        figma ?? safeOperationalFailure(operation),
       );
       await this.events.record(
         run.id,
         GENERATION_PHASES.FAILED,
-        SAFE_FAILURE_SUMMARY,
+        run.failureSummary,
       );
       this.recordRunOutcome('failed', processStartedAt);
     } finally {
@@ -551,6 +552,46 @@ export class GenerationService implements OnApplicationBootstrap {
       updatedAt: run.updatedAt,
     };
   }
+}
+
+const FIGMA_TOKEN_STEPS =
+  "Create a new personal access token in Figma (Settings → Security → Personal access tokens, with read access to file content) and save it in this design system's settings.";
+
+/**
+ * Names a Figma refusal the person can act on, from Figma's status and its
+ * sanitized response body. Undefined for any other failure.
+ */
+export function figmaFailure(error: unknown): string | undefined {
+  if (!(error instanceof Error) || error.name !== 'FigmaRequestError') {
+    return undefined;
+  }
+  const { statusCode, stderr } = error as Error & {
+    statusCode?: number;
+    stderr?: string;
+  };
+  const detail = (stderr ?? '').toLowerCase();
+  if (
+    (statusCode === 401 || statusCode === 403) &&
+    detail.includes('expired')
+  ) {
+    return `FIGMA_TOKEN_EXPIRED — The Figma access token has expired. ${FIGMA_TOKEN_STEPS}`;
+  }
+  if (
+    statusCode === 401 ||
+    (statusCode === 403 && detail.includes('invalid token'))
+  ) {
+    return `FIGMA_TOKEN_INVALID — Figma does not accept the saved access token. ${FIGMA_TOKEN_STEPS}`;
+  }
+  if (statusCode === 403) {
+    return "FIGMA_ACCESS_DENIED — The saved Figma access token cannot open this file. Use a token from a Figma account that can view the file, or a token with read access to file content, and save it in this design system's settings.";
+  }
+  if (statusCode === 404) {
+    return "FIGMA_FILE_NOT_FOUND — Figma has no file with the saved file key. Check the Figma file URL in this design system's settings.";
+  }
+  if (statusCode === 429) {
+    return 'FIGMA_RATE_LIMITED — Figma is limiting requests for this token. Try again in a few minutes.';
+  }
+  return undefined;
 }
 
 function safeOperationalFailure(operation: string): string {

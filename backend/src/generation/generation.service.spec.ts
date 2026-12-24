@@ -14,7 +14,7 @@ import type { DesignSystemSecretsService } from '../secrets/design-system-secret
 import type { GenerationStorage } from '../storage/generation-storage';
 import { KolibriMetrics } from '../metrics/kolibri-metrics';
 import type { GenerationEventsService } from './generation-events.service';
-import { GenerationService } from './generation.service';
+import { figmaFailure, GenerationService } from './generation.service';
 import { GENERATION_PHASES } from './generation.types';
 
 const owner: AuthenticatedUser = {
@@ -348,11 +348,60 @@ describe('GenerationService', () => {
     );
   });
 
+  it.each([
+    [401, '{"status":401,"err":"Token has expired"}', 'FIGMA_TOKEN_EXPIRED'],
+    [403, '{"status":403,"err":"Token expired"}', 'FIGMA_TOKEN_EXPIRED'],
+    [403, '{"status":403,"err":"Invalid token"}', 'FIGMA_TOKEN_INVALID'],
+    [401, undefined, 'FIGMA_TOKEN_INVALID'],
+    [403, '{"status":403,"err":"Forbidden"}', 'FIGMA_ACCESS_DENIED'],
+    [404, '{"status":404,"err":"Not found"}', 'FIGMA_FILE_NOT_FOUND'],
+    [429, undefined, 'FIGMA_RATE_LIMITED'],
+  ])(
+    'tells the person what Figma refused (%i %s)',
+    async (statusCode, stderr, code) => {
+      loadFile.mockRejectedValue(
+        Object.assign(new Error('GET Figma file failed'), {
+          name: 'FigmaRequestError',
+          statusCode,
+          stderr,
+        }),
+      );
+      await service.queue(owner, designSystemId);
+      await scheduledTask?.();
+
+      expect(run.status).toBe(GenerationRunStatus.FAILED);
+      expect(run.failureSummary?.startsWith(`${code} — `)).toBe(true);
+      expect(recordEvent).toHaveBeenCalledWith(
+        runId,
+        GENERATION_PHASES.DIAGNOSTIC_ERROR,
+        run.failureSummary,
+      );
+      expect(recordEvent).toHaveBeenLastCalledWith(
+        runId,
+        GENERATION_PHASES.FAILED,
+        run.failureSummary,
+      );
+    },
+  );
+
+  it('keeps the generic summary for a Figma status it cannot name', () => {
+    expect(
+      figmaFailure(
+        Object.assign(new Error('x'), {
+          name: 'FigmaRequestError',
+          statusCode: 500,
+        }),
+      ),
+    ).toBeUndefined();
+    expect(figmaFailure('not an error')).toBeUndefined();
+    expect(figmaFailure(new Error('plain'))).toBeUndefined();
+  });
+
   it('persists a safe failure and logs detailed sanitized diagnostics', async () => {
     loadFile.mockRejectedValue(
       Object.assign(
         new Error('upstream stack mentioning super-secret-figma-token'),
-        { name: 'FigmaRequestError', statusCode: 403 },
+        { name: 'FigmaRequestError', statusCode: 500 },
       ),
     );
     await service.queue(owner, designSystemId);
@@ -390,7 +439,7 @@ describe('GenerationService', () => {
         // Jest asymmetric matchers are intentionally dynamic.
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         errorStack: expect.stringContaining('[REDACTED]'),
-        httpStatusCode: 403,
+        httpStatusCode: 500,
       }),
     );
     expect(JSON.stringify(loggerError.mock.calls)).not.toContain(

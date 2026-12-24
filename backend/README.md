@@ -141,10 +141,10 @@ The backend accepts only these runtime environment variables:
 | `DATABASE_*`            | No                     | Optional local-only PostgreSQL overrides for commands run outside Compose. Production reads the connection exclusively from Kolibri's envelope entry.                  |
 
 AWS credentials are not application environment variables. The AWS SDK uses its
-standard credential provider chain. The production container mounts only the
-Kolibri credentials file (`~/.config/kolibri/aws-credentials` on the host) read-only at
-`/home/node/.aws/credentials`; its default profile must identify an AWS user that may read
-the shared envelope and the Design System runtime secret and use the artifact bucket.
+standard credential provider chain. Like the other Helix services, the production container
+mounts Helix's `~/.aws` read-only at `/home/node/.aws`: it runs as Helix's shared on-premises
+identity, whose grants (the shared envelope, the Design System runtime secret, the artifact
+bucket) live in gaulatti/macondo `lib/iam/on-premises.ts`.
 
 There are deliberately no `DATABASE_*`, `STORAGE_*`, Figma-token, JWT, Google,
 or AWS access-key variables in `backend/.env.example`. Production PostgreSQL and

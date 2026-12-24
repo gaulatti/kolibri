@@ -67,11 +67,12 @@ jobs:
             set -eu
 
             # Set inside sh: the login shell may be fish.
-            # The only AWS material the container gets: one Kolibri-only credentials file
-            # (the owner creates its profile, gaulatti/kolibri#24-4). The whole ~/.aws directory is never mounted.
-            AWS_CREDS="$HOME/.config/kolibri/aws-credentials"
-            if [ ! -f "$AWS_CREDS" ]; then
-              echo "Missing $AWS_CREDS: create the Kolibri AWS profile on Helix first" >&2
+            # Like the other Helix services (angelina, pompeii), the container reads AWS as the Helix
+            # shared on-premises identity: ~/.aws mounted read-only. Its grants live in gaulatti/macondo
+            # lib/iam/on-premises.ts (fifthbell-* and InfrastructureStack/runtime/design-systems-*).
+            AWS_CREDS="$HOME/.aws"
+            if [ ! -f "$AWS_CREDS/credentials" ]; then
+              echo "Missing $AWS_CREDS/credentials on Helix" >&2
               exit 1
             fi
 
@@ -87,7 +88,7 @@ jobs:
 
             # The database and the production settings are reached from inside the container:
             # PostgreSQL through host.docker.internal, the settings through the shared envelope.
-            COMMON="--add-host host.docker.internal:host-gateway -e NODE_ENV=production -e KOLIBRI_STACK_NAME=InfrastructureStack -e AWS_REGION=$AWS_REGION -e SECRET_ARN=$SECRET_ARN -e UNIQUE_KEY=$UNIQUE_KEY -e AWS_SHARED_CREDENTIALS_FILE=/home/node/.aws/credentials -v $AWS_CREDS:/home/node/.aws/credentials:ro"
+            COMMON="--add-host host.docker.internal:host-gateway -e NODE_ENV=production -e KOLIBRI_STACK_NAME=InfrastructureStack -e AWS_REGION=$AWS_REGION -e SECRET_ARN=$SECRET_ARN -e UNIQUE_KEY=$UNIQUE_KEY -v $AWS_CREDS:/home/node/.aws:ro"
 
             # Migrations first: a failed migration stops the deploy before the running backend is touched.
             docker run --rm $COMMON "$IMAGE_REF" npm run migration:run:prod

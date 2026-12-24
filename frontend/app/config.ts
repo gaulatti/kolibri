@@ -6,7 +6,8 @@ export type ClientConfiguration = {
   cognitoLogoutUri: string;
 };
 
-export const COGNITO_SCOPES = "openid email profile";
+// aws.cognito.signin.user.admin lets the backend read the verified email (GetUser) to link accounts across pools.
+export const COGNITO_SCOPES = "openid email profile aws.cognito.signin.user.admin";
 
 function required(name: string, value: string | undefined): string {
   const normalized = value?.trim();

@@ -16,12 +16,12 @@ describe('sign-in allow-list', () => {
 
   it('normalises domains (dropping a leading @) and addresses', () => {
     const allowList = signInAllowListFromEnvironment({
-      ALLOWED_EMAIL_DOMAINS: ' @Oxozon.io, example.org ',
+      ALLOWED_EMAIL_DOMAINS: ' @Example.test, example.org ',
       ALLOWED_EMAILS: ' Reviewer@Partner.example ',
     });
     expect(allowList).toEqual({
       enforced: true,
-      domains: new Set(['oxozon.io', 'example.org']),
+      domains: new Set(['example.test', 'example.org']),
       emails: new Set(['reviewer@partner.example']),
     });
   });
@@ -34,10 +34,10 @@ describe('sign-in allow-list', () => {
 
   it('admits an email whose domain is listed', () => {
     const allowList = signInAllowListFromEnvironment({
-      ALLOWED_EMAIL_DOMAINS: 'oxozon.io',
+      ALLOWED_EMAIL_DOMAINS: 'Example.test',
     });
-    expect(isSignInAllowed(allowList, 'Javier@Oxozon.io ')).toBe(true);
-    expect(isSignInAllowed(allowList, 'javier@oxozon.io.evil.example')).toBe(
+    expect(isSignInAllowed(allowList, 'Owner@Example.test ')).toBe(true);
+    expect(isSignInAllowed(allowList, 'javier@example.test.evil.example')).toBe(
       false,
     );
   });
@@ -52,7 +52,7 @@ describe('sign-in allow-list', () => {
 
   it('refuses an enforced list when the identity has no usable email', () => {
     const allowList = signInAllowListFromEnvironment({
-      ALLOWED_EMAIL_DOMAINS: 'oxozon.io',
+      ALLOWED_EMAIL_DOMAINS: 'Example.test',
     });
     expect(isSignInAllowed(allowList, undefined)).toBe(false);
     expect(isSignInAllowed(allowList, '   ')).toBe(false);
@@ -60,8 +60,8 @@ describe('sign-in allow-list', () => {
 
   it('refuses an email without an at-sign', () => {
     const allowList = signInAllowListFromEnvironment({
-      ALLOWED_EMAIL_DOMAINS: 'oxozon.io',
+      ALLOWED_EMAIL_DOMAINS: 'Example.test',
     });
-    expect(isSignInAllowed(allowList, 'oxozon.io')).toBe(false);
+    expect(isSignInAllowed(allowList, 'Example.test')).toBe(false);
   });
 });

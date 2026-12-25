@@ -57,7 +57,11 @@ export class AuthService {
       throw new ForbiddenException('Authenticated identity is not permitted');
     }
 
-    const user = await this.resolveUser(cognitoSub, identity.email, accessToken);
+    const user = await this.resolveUser(
+      cognitoSub,
+      identity.email,
+      accessToken,
+    );
     this.metrics.recordAcceptedToken(identity.pool);
     return {
       userReferenceId: user.id,
@@ -162,10 +166,12 @@ export class AuthService {
 }
 
 function isUniqueViolation(error: unknown): boolean {
-  const failure = error as {
-    code?: unknown;
-    driverError?: { code?: unknown };
-  } | undefined;
+  const failure = error as
+    | {
+        code?: unknown;
+        driverError?: { code?: unknown };
+      }
+    | undefined;
   return (
     failure?.code === UNIQUE_VIOLATION ||
     failure?.driverError?.code === UNIQUE_VIOLATION

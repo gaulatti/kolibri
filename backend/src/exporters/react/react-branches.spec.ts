@@ -107,11 +107,19 @@ describe('legacy generator input fallbacks', () => {
     expect(output).not.toContain('From component');
   });
 
+  it('keeps its own checked state when the consumer does not control the checkbox', () => {
+    const output = generator.generate(component('checkbox'));
+    expect(output).toContain(
+      'const currentChecked = checked ?? internalChecked',
+    );
+    expect(output).toContain('onChange={handleChange}');
+  });
+
   it('points an avatar at its Figma image asset when one is referenced', () => {
     const output = generator.generate(
       component('avatar', { style: { backgroundImageRef: 'face' } }),
     );
-    expect(output).toContain('../assets/figma-face.png');
+    expect(output).toContain('../../assets/figma-face.png');
   });
 
   it('reads page header content from the default variant visual', () => {

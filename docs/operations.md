@@ -99,7 +99,7 @@ does not activate the `develop.watch` rules in `compose.yaml`.
 
 Local nginx must proxy your frontend domain to `5188` and your API domain to
 `3188`, preserve request headers, and use a trusted development certificate.
-The `kolibri.dev` default was removed; Vite allows the host named by
+Vite allows the host named by
 `KOLIBRI_FRONTEND_URL`.
 
 Local persistence uses Docker named volumes: `postgres-data` (application

@@ -9,7 +9,7 @@
 
 ### Base URL
 
-Local nginx exposes your configured local API domain (the former `kolibri.dev` default was removed). Direct Compose access is
+Local nginx exposes your configured local API domain. Direct Compose access is
 `http://localhost:3188`. Production uses the configured on-premises API origin.
 
 All timestamps are serialized ISO 8601 date-time strings in UTC. IDs are UUID

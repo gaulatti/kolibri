@@ -16,7 +16,9 @@ async function bootstrap(): Promise<void> {
     .filter(Boolean);
   if (allowedOrigins.length === 0) {
     // No default origin: the frontend origin must be configured (envelope in production, .env locally).
-    throw new Error('CORS_ALLOWED_ORIGINS must list at least one frontend origin');
+    throw new Error(
+      'CORS_ALLOWED_ORIGINS must list at least one frontend origin',
+    );
   }
   const app = await NestFactory.create(AppModule);
   app.use(helmet());

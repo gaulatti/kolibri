@@ -7,7 +7,7 @@ jest.mock('@nestjs/core', () => ({
 }));
 jest.mock('./app.module', () => ({ AppModule: class AppModule {} }));
 const helmetMiddleware = jest.fn();
-const helmet = jest.fn(() => helmetMiddleware);
+const helmet = jest.fn<unknown, unknown[]>(() => helmetMiddleware);
 jest.mock('helmet', () => ({
   __esModule: true,
   default: (...args: unknown[]) => helmet(...args),

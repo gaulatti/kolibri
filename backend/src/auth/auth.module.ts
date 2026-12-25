@@ -20,10 +20,7 @@ import { AwsCognitoVerifiedEmailReader } from './cognito-verified-email';
 import { AwsCognitoUserAdministrator } from './cognito-user-administrator';
 import { AuthService } from './auth.service';
 import { CognitoAuthGuard } from './cognito-auth.guard';
-import {
-  loadCognitoConfiguration,
-  loadCognitoPools,
-} from './cognito.config';
+import { loadCognitoConfiguration, loadCognitoPools } from './cognito.config';
 import { cognitoTokenVerifierProvider } from './cognito-token-verifier';
 import { HealthController } from './health.controller';
 

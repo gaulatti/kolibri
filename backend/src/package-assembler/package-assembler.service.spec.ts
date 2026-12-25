@@ -42,8 +42,8 @@ describe('PackageAssemblerService', () => {
     ).toThrow('safe directory name');
   });
 
-  it('assembles a configurable standalone package layout', () => {
-    const generated = assembler.assemblePackage({
+  it('assembles a configurable standalone package layout', async () => {
+    const generated = await assembler.assemblePackage({
       packageName: '@acme/news-kit',
       packageVersion: '0.2.0',
       packageRegistry: 'https://registry.npmjs.org',
@@ -77,16 +77,16 @@ describe('PackageAssemblerService', () => {
         'acme-news-kit/.storybook/main.ts',
         'acme-news-kit/.storybook/preview.ts',
         'acme-news-kit/src/index.ts',
-        'acme-news-kit/src/styles/kolibri.css',
+        'acme-news-kit/styles/kolibri.css',
         'acme-news-kit/src/components/Button.tsx',
         'acme-news-kit/src/components/index.ts',
-        'acme-news-kit/src/assets/figma-fixture.png',
+        'acme-news-kit/assets/figma-fixture.png',
       ]),
     );
     expect(
       generated.find(
         (artifact) =>
-          artifact.path === 'acme-news-kit/src/assets/figma-fixture.png',
+          artifact.path === 'acme-news-kit/assets/figma-fixture.png',
       ),
     ).toMatchObject({ encoding: 'base64' });
     expect(JSON.parse(byPath.get('acme-news-kit/package.json')!)).toMatchObject(
@@ -102,7 +102,7 @@ describe('PackageAssemblerService', () => {
           storybook: 'storybook dev -p 6006',
           'build-storybook': 'storybook build',
         },
-        files: ['dist', 'src', '.storybook'],
+        files: ['dist', 'styles', 'assets', 'src', '.storybook'],
         dependencies: { 'lucide-react': '^0.563.0' },
       },
     );
@@ -115,13 +115,11 @@ describe('PackageAssemblerService', () => {
     expect(byPath.get('acme-news-kit/README.md')).toContain(
       'npm run build-storybook',
     );
-    expect(byPath.get('acme-news-kit/src/styles/kolibri.css')).toBe(
-      ':root {}\n',
-    );
+    expect(byPath.get('acme-news-kit/styles/kolibri.css')).toBe(':root {}\n');
   });
 
-  it('omits the package description when the design system has none', () => {
-    const generated = assembler.assemblePackage({
+  it('omits the package description when the design system has none', async () => {
+    const generated = await assembler.assemblePackage({
       packageName: '@acme/news-kit',
       packageVersion: '0.2.0',
       packageRegistry: 'https://registry.npmjs.org',
@@ -138,8 +136,8 @@ describe('PackageAssemblerService', () => {
     expect(manifest).not.toHaveProperty('description');
   });
 
-  it('assembles the composable contract, manifest, adapters, and root assets', () => {
-    const generated = assembler.assemblePackage({
+  it('assembles the composable contract, manifest, adapters, and root assets', async () => {
+    const generated = await assembler.assemblePackage({
       packageName: '@acme/news-kit',
       packageVersion: '2.0.0',
       packageRegistry: 'https://registry.npmjs.org',
@@ -175,7 +173,7 @@ describe('PackageAssemblerService', () => {
     ) as Record<string, unknown>;
 
     expect(byPath.get('acme-news-kit/src/index.ts')).toContain(
-      "export * from './behaviors'",
+      "export * from './behaviors/index.js'",
     );
     expect(byPath.has('acme-news-kit/styles/kolibri.css')).toBe(true);
     expect(byPath.has('acme-news-kit/assets/figma-image.png')).toBe(true);
@@ -192,8 +190,8 @@ describe('PackageAssemblerService', () => {
     );
   });
 
-  it('assembles the composable contract without root assets when none are supplied', () => {
-    const generated = assembler.assemblePackage({
+  it('assembles the composable contract without root assets when none are supplied', async () => {
+    const generated = await assembler.assemblePackage({
       packageName: '@acme/news-kit',
       packageVersion: '2.0.0',
       packageRegistry: 'https://registry.npmjs.org',

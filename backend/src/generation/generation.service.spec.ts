@@ -14,7 +14,8 @@ import type { DesignSystemSecretsService } from '../secrets/design-system-secret
 import type { GenerationStorage } from '../storage/generation-storage';
 import { KolibriMetrics } from '../metrics/kolibri-metrics';
 import type { GenerationEventsService } from './generation-events.service';
-import { figmaFailure, GenerationService } from './generation.service';
+import { figmaFailure } from './generation-failures';
+import { GenerationService } from './generation.service';
 import { GENERATION_PHASES } from './generation.types';
 
 const owner: AuthenticatedUser = {

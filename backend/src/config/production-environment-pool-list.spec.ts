@@ -28,7 +28,11 @@ const POOLS = [
     appClientId: 'gaulatti-client',
     unlisted: 'never-copied',
   },
-  { label: 'legacy', userPoolId: 'us-east-1_Legacy', appClientId: 'legacy-client' },
+  {
+    label: 'legacy',
+    userPoolId: 'us-east-1_Legacy',
+    appClientId: 'legacy-client',
+  },
 ];
 
 describe('applyProductionEnvironment with a cognito pool list', () => {
@@ -43,8 +47,16 @@ describe('applyProductionEnvironment with a cognito pool list', () => {
     expect(environment.COGNITO_USER_POOL_ID).toBe('us-east-1_Gaulatti');
     expect(environment.COGNITO_APP_CLIENT_ID).toBe('gaulatti-client');
     expect(JSON.parse(environment.COGNITO_POOLS ?? 'null')).toEqual([
-      { label: 'gaulatti', userPoolId: 'us-east-1_Gaulatti', appClientId: 'gaulatti-client' },
-      { label: 'legacy', userPoolId: 'us-east-1_Legacy', appClientId: 'legacy-client' },
+      {
+        label: 'gaulatti',
+        userPoolId: 'us-east-1_Gaulatti',
+        appClientId: 'gaulatti-client',
+      },
+      {
+        label: 'legacy',
+        userPoolId: 'us-east-1_Legacy',
+        appClientId: 'legacy-client',
+      },
     ]);
   });
 
@@ -62,11 +74,15 @@ describe('applyProductionEnvironment with a cognito pool list', () => {
   it('removes a stale COGNITO_POOLS when the entry has only the single pool', async () => {
     const environment: NodeJS.ProcessEnv = {
       ...PRODUCTION,
-      COGNITO_POOLS: '[{"label":"stale","userPoolId":"us-east-1_Stale","appClientId":"s"}]',
+      COGNITO_POOLS:
+        '[{"label":"stale","userPoolId":"us-east-1_Stale","appClientId":"s"}]',
     };
     await applyProductionEnvironment(
       environment,
-      envelope({ userPoolId: 'us-east-1_Single', appClientId: 'single-client' }),
+      envelope({
+        userPoolId: 'us-east-1_Single',
+        appClientId: 'single-client',
+      }),
     );
 
     expect(environment.COGNITO_USER_POOL_ID).toBe('us-east-1_Single');
@@ -84,14 +100,29 @@ describe('applyProductionEnvironment with a cognito pool list', () => {
 
   it.each([
     ['an empty list', { pools: [] }, 'non-empty list'],
-    ['a pool outside AWS_REGION', { pools: [{ label: 'a', userPoolId: 'eu-west-1_A', appClientId: 'c' }] }, 'userPoolId'],
-    ['a duplicate label', { pools: [POOLS[0], { ...POOLS[1], label: 'gaulatti' }] }, 'labels must be unique'],
-    ['a malformed label', { pools: [{ ...POOLS[0], label: 'Bad Label' }] }, 'label is invalid'],
-  ])('stops the start for %s and leaves the environment unchanged', async (_, cognito, message) => {
-    const environment: NodeJS.ProcessEnv = { ...PRODUCTION };
-    await expect(
-      applyProductionEnvironment(environment, envelope(cognito)),
-    ).rejects.toThrow(message);
-    expect(environment).toEqual(PRODUCTION);
-  });
+    [
+      'a pool outside AWS_REGION',
+      { pools: [{ label: 'a', userPoolId: 'eu-west-1_A', appClientId: 'c' }] },
+      'userPoolId',
+    ],
+    [
+      'a duplicate label',
+      { pools: [POOLS[0], { ...POOLS[1], label: 'gaulatti' }] },
+      'labels must be unique',
+    ],
+    [
+      'a malformed label',
+      { pools: [{ ...POOLS[0], label: 'Bad Label' }] },
+      'label is invalid',
+    ],
+  ])(
+    'stops the start for %s and leaves the environment unchanged',
+    async (_, cognito, message) => {
+      const environment: NodeJS.ProcessEnv = { ...PRODUCTION };
+      await expect(
+        applyProductionEnvironment(environment, envelope(cognito)),
+      ).rejects.toThrow(message);
+      expect(environment).toEqual(PRODUCTION);
+    },
+  );
 });

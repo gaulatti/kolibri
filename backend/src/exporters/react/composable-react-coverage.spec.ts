@@ -256,7 +256,7 @@ describe('composable React exporter edge coverage', () => {
 
     const views = fixtures.map((fixture) => generator.generate(fixture).view);
 
-    expect(views[0]).toContain("new URL('../../assets/figma-image-ref.png'");
+    expect(views[0]).toContain("new URL('../../../assets/figma-image-ref.png'");
     expect(views[0]).toContain('alt="Ocean cliffs"');
     expect(views[1]).toContain("src={''}");
     expect(views[1]).toContain('alt=""');

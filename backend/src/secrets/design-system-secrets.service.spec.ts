@@ -38,6 +38,7 @@ function record(): DesignSystem {
     ownerId: owner.userReferenceId,
     name: 'Kolibri UI',
     description: 'Shared application components',
+    generationContract: 'composable-v1',
     lastPublishedVersion: null,
     createdAt: new Date('2026-08-01T12:00:00.000Z'),
     updatedAt: new Date('2026-08-01T12:00:00.000Z'),

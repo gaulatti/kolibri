@@ -7,7 +7,7 @@ function attributes(...entries: [string, string][]) {
 
 describe('AwsCognitoVerifiedEmailReader', () => {
   const send = jest.fn();
-  const reader = new AwsCognitoVerifiedEmailReader({ send } as never);
+  const reader = new AwsCognitoVerifiedEmailReader({ send });
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -15,10 +15,12 @@ describe('AwsCognitoVerifiedEmailReader', () => {
 
   it('reads the user with the access token and returns the lowercased verified email', async () => {
     send.mockResolvedValue(
-      attributes(['email', ' Owner@Oxozon.IO '], ['email_verified', 'true']),
+      attributes(['email', ' Owner@Example.test '], ['email_verified', 'true']),
     );
 
-    await expect(reader.read('access-token')).resolves.toBe('owner@oxozon.io');
+    await expect(reader.read('access-token')).resolves.toBe(
+      'owner@example.test',
+    );
     const [command] = send.mock.calls[0] as [GetUserCommand];
     expect(command).toBeInstanceOf(GetUserCommand);
     expect(command.input).toEqual({ AccessToken: 'access-token' });
@@ -26,14 +28,14 @@ describe('AwsCognitoVerifiedEmailReader', () => {
 
   it('returns nothing for an email that Cognito reports as unverified', async () => {
     send.mockResolvedValue(
-      attributes(['email', 'owner@oxozon.io'], ['email_verified', 'false']),
+      attributes(['email', 'owner@example.test'], ['email_verified', 'false']),
     );
 
     await expect(reader.read('access-token')).resolves.toBeUndefined();
   });
 
   it('returns nothing when the verified flag is missing', async () => {
-    send.mockResolvedValue(attributes(['email', 'owner@oxozon.io']));
+    send.mockResolvedValue(attributes(['email', 'owner@example.test']));
 
     await expect(reader.read('access-token')).resolves.toBeUndefined();
   });

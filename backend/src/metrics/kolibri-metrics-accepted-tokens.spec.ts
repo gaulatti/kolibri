@@ -7,7 +7,9 @@ describe('kolibri_auth_accepted_tokens_total', () => {
     expect(output).toContain(
       '# HELP kolibri_auth_accepted_tokens_total Access tokens accepted for an authenticated request, by configured Cognito pool.',
     );
-    expect(output).toContain('# TYPE kolibri_auth_accepted_tokens_total counter');
+    expect(output).toContain(
+      '# TYPE kolibri_auth_accepted_tokens_total counter',
+    );
   });
 
   it('counts each accepted authenticated request under its pool label', () => {
@@ -18,7 +20,11 @@ describe('kolibri_auth_accepted_tokens_total', () => {
     metrics.recordAcceptedToken('legacy');
 
     const output = metrics.render();
-    expect(output).toContain('kolibri_auth_accepted_tokens_total{pool="gaulatti"} 2');
-    expect(output).toContain('kolibri_auth_accepted_tokens_total{pool="legacy"} 1');
+    expect(output).toContain(
+      'kolibri_auth_accepted_tokens_total{pool="gaulatti"} 2',
+    );
+    expect(output).toContain(
+      'kolibri_auth_accepted_tokens_total{pool="legacy"} 1',
+    );
   });
 });

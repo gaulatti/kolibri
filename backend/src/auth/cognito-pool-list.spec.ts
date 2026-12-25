@@ -1,11 +1,16 @@
-import {
-  loadCognitoPools,
-  parseCognitoPools,
-} from './cognito.config';
+import { loadCognitoPools, parseCognitoPools } from './cognito.config';
 
 const POOLS = [
-  { label: 'gaulatti', userPoolId: 'us-east-1_Gaulatti', appClientId: 'gaulatti-client' },
-  { label: 'legacy', userPoolId: 'us-east-1_Legacy', appClientId: 'legacy-client' },
+  {
+    label: 'gaulatti',
+    userPoolId: 'us-east-1_Gaulatti',
+    appClientId: 'gaulatti-client',
+  },
+  {
+    label: 'legacy',
+    userPoolId: 'us-east-1_Legacy',
+    appClientId: 'legacy-client',
+  },
 ];
 
 const SINGLE = {
@@ -17,19 +22,40 @@ const SINGLE = {
 describe('parseCognitoPools', () => {
   it('returns every valid entry with its region and label', () => {
     expect(parseCognitoPools(POOLS, 'us-east-1')).toEqual([
-      { label: 'gaulatti', awsRegion: 'us-east-1', userPoolId: 'us-east-1_Gaulatti', appClientId: 'gaulatti-client' },
-      { label: 'legacy', awsRegion: 'us-east-1', userPoolId: 'us-east-1_Legacy', appClientId: 'legacy-client' },
+      {
+        label: 'gaulatti',
+        awsRegion: 'us-east-1',
+        userPoolId: 'us-east-1_Gaulatti',
+        appClientId: 'gaulatti-client',
+      },
+      {
+        label: 'legacy',
+        awsRegion: 'us-east-1',
+        userPoolId: 'us-east-1_Legacy',
+        appClientId: 'legacy-client',
+      },
     ]);
   });
 
   it('trims the text fields of each entry', () => {
     expect(
       parseCognitoPools(
-        [{ label: ' gaulatti ', userPoolId: ' us-east-1_Gaulatti ', appClientId: ' client ' }],
+        [
+          {
+            label: ' gaulatti ',
+            userPoolId: ' us-east-1_Gaulatti ',
+            appClientId: ' client ',
+          },
+        ],
         'us-east-1',
       ),
     ).toEqual([
-      { label: 'gaulatti', awsRegion: 'us-east-1', userPoolId: 'us-east-1_Gaulatti', appClientId: 'client' },
+      {
+        label: 'gaulatti',
+        awsRegion: 'us-east-1',
+        userPoolId: 'us-east-1_Gaulatti',
+        appClientId: 'client',
+      },
     ]);
   });
 
@@ -54,8 +80,14 @@ describe('parseCognitoPools', () => {
 
   it.each([
     ['a missing label', { userPoolId: 'us-east-1_A', appClientId: 'c' }],
-    ['a label that breaks the pattern', { label: 'Bad_Label', userPoolId: 'us-east-1_A', appClientId: 'c' }],
-    ['a blank label', { label: '  ', userPoolId: 'us-east-1_A', appClientId: 'c' }],
+    [
+      'a label that breaks the pattern',
+      { label: 'Bad_Label', userPoolId: 'us-east-1_A', appClientId: 'c' },
+    ],
+    [
+      'a blank label',
+      { label: '  ', userPoolId: 'us-east-1_A', appClientId: 'c' },
+    ],
   ])('stops for %s', (_, entry) => {
     expect(() => parseCognitoPools([entry], 'us-east-1')).toThrow(
       'Cognito pool label is invalid',
@@ -64,8 +96,14 @@ describe('parseCognitoPools', () => {
 
   it.each([
     ['a missing pool id', { label: 'a', appClientId: 'c' }],
-    ['a pool id without a separator', { label: 'a', userPoolId: 'useast1pool', appClientId: 'c' }],
-    ['a pool in another region', { label: 'a', userPoolId: 'eu-west-1_A', appClientId: 'c' }],
+    [
+      'a pool id without a separator',
+      { label: 'a', userPoolId: 'useast1pool', appClientId: 'c' },
+    ],
+    [
+      'a pool in another region',
+      { label: 'a', userPoolId: 'eu-west-1_A', appClientId: 'c' },
+    ],
   ])('stops for %s', (_, entry) => {
     expect(() => parseCognitoPools([entry], 'us-east-1')).toThrow(
       'Cognito pool userPoolId must belong to AWS_REGION',
@@ -74,7 +112,10 @@ describe('parseCognitoPools', () => {
 
   it.each([
     ['a missing app client', { label: 'a', userPoolId: 'us-east-1_A' }],
-    ['a blank app client', { label: 'a', userPoolId: 'us-east-1_A', appClientId: ' ' }],
+    [
+      'a blank app client',
+      { label: 'a', userPoolId: 'us-east-1_A', appClientId: ' ' },
+    ],
   ])('stops for %s', (_, entry) => {
     expect(() => parseCognitoPools([entry], 'us-east-1')).toThrow(
       'Cognito pool appClientId is required',
@@ -131,8 +172,14 @@ describe('loadCognitoPools', () => {
         COGNITO_POOLS: JSON.stringify(POOLS),
       }),
     ).toEqual([
-      expect.objectContaining({ label: 'gaulatti', userPoolId: 'us-east-1_Gaulatti' }),
-      expect.objectContaining({ label: 'legacy', userPoolId: 'us-east-1_Legacy' }),
+      expect.objectContaining({
+        label: 'gaulatti',
+        userPoolId: 'us-east-1_Gaulatti',
+      }),
+      expect.objectContaining({
+        label: 'legacy',
+        userPoolId: 'us-east-1_Legacy',
+      }),
     ]);
   });
 
@@ -144,7 +191,10 @@ describe('loadCognitoPools', () => {
 
   it('stops the start when COGNITO_POOLS is invalid', () => {
     expect(() =>
-      loadCognitoPools({ ...SINGLE, COGNITO_POOLS: JSON.stringify([{ label: 'x' }]) }),
+      loadCognitoPools({
+        ...SINGLE,
+        COGNITO_POOLS: JSON.stringify([{ label: 'x' }]),
+      }),
     ).toThrow('Cognito pool userPoolId must belong to AWS_REGION');
   });
 
@@ -162,7 +212,10 @@ describe('loadCognitoPools', () => {
     delete process.env.COGNITO_POOLS;
     try {
       expect(loadCognitoPools()).toEqual([
-        expect.objectContaining({ label: 'default', userPoolId: 'us-east-1_Single' }),
+        expect.objectContaining({
+          label: 'default',
+          userPoolId: 'us-east-1_Single',
+        }),
       ]);
     } finally {
       process.env = saved;

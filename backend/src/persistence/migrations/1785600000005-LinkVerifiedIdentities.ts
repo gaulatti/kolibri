@@ -24,11 +24,11 @@ export class LinkVerifiedIdentities1785600000005 implements MigrationInterface {
   }
 
   async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(
-      `DROP INDEX "UQ_user_identities_cognito_sub"`,
-    );
+    await queryRunner.query(`DROP INDEX "UQ_user_identities_cognito_sub"`);
     await queryRunner.query(`DROP TABLE "user_identities"`);
     await queryRunner.query(`DROP INDEX "UQ_user_references_email"`);
-    await queryRunner.query(`ALTER TABLE "user_references" DROP COLUMN "email"`);
+    await queryRunner.query(
+      `ALTER TABLE "user_references" DROP COLUMN "email"`,
+    );
   }
 }

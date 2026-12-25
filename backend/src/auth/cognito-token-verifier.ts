@@ -29,9 +29,7 @@ export class AwsCognitoTokenVerifier implements CognitoTokenVerifier {
   };
   private readonly labelByIssuer: ReadonlyMap<string, string>;
 
-  constructor(
-    @Inject(COGNITO_POOL_LIST) pools: CognitoPoolConfiguration[],
-  ) {
+  constructor(@Inject(COGNITO_POOL_LIST) pools: CognitoPoolConfiguration[]) {
     this.labelByIssuer = new Map(
       pools.map((pool) => [issuerOf(pool), pool.label]),
     );

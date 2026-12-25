@@ -193,8 +193,11 @@ queries the Figma images endpoint, downloads private image URLs, and stores each
 asset as:
 
 ```text
-src/assets/figma-<image-reference>.png
+assets/figma-<image-reference>.png
 ```
+
+The package ships one copy of each image and of the stylesheet at its root, where
+both `src/` and the compiled `dist/` can reach them.
 
 Figma endpoint and CDN fetches use bounded retry for transient network errors,
 HTTP 429, and server failures. Generated React code resolves packaged assets

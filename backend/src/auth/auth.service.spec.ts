@@ -197,10 +197,10 @@ describe('AuthService', () => {
 
     it('admits a verified email whose domain is allow-listed, ignoring case', async () => {
       const user = userReference('domain-subject');
-      setAllowList({ ALLOWED_EMAIL_DOMAINS: ' Oxozon.io , example.org ' });
+      setAllowList({ ALLOWED_EMAIL_DOMAINS: ' Example.test , example.org ' });
       verify.mockResolvedValue({
         sub: 'domain-subject',
-        email: 'Javier@OXOZON.io',
+        email: 'Owner@Example.test',
         pool: 'default',
       });
       findOne.mockResolvedValue(user);
@@ -227,7 +227,7 @@ describe('AuthService', () => {
 
     it('refuses an email outside the allow-list before any account is created', async () => {
       setAllowList({
-        ALLOWED_EMAIL_DOMAINS: 'oxozon.io',
+        ALLOWED_EMAIL_DOMAINS: 'Example.test',
         ALLOWED_EMAILS: 'reviewer@partner.example',
       });
       verify.mockResolvedValue({
@@ -249,7 +249,7 @@ describe('AuthService', () => {
     });
 
     it('refuses an identity without a verified email when an allow-list is set', async () => {
-      setAllowList({ ALLOWED_EMAIL_DOMAINS: 'oxozon.io' });
+      setAllowList({ ALLOWED_EMAIL_DOMAINS: 'Example.test' });
       verify.mockResolvedValue({ sub: 'no-email-subject', pool: 'default' });
 
       await expect(service.authenticate('token')).rejects.toEqual(
@@ -260,10 +260,10 @@ describe('AuthService', () => {
     });
 
     it('refuses an existing user whose email is no longer allow-listed', async () => {
-      setAllowList({ ALLOWED_EMAILS: 'someone-else@oxozon.io' });
+      setAllowList({ ALLOWED_EMAILS: 'someone-else@example.test' });
       verify.mockResolvedValue({
         sub: 'existing-subject',
-        email: 'former@oxozon.io',
+        email: 'former@example.test',
         pool: 'default',
       });
       findOne.mockResolvedValue(userReference('existing-subject'));

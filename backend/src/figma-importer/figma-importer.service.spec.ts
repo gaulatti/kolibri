@@ -452,7 +452,7 @@ describe('Kolibri import/export pipeline', () => {
     )!;
     expect(imageArtifact.content).toContain('<img');
     expect(imageArtifact.content).toContain(
-      "new URL('../assets/figma-fixture-image-reference.png', import.meta.url).href",
+      "new URL('../../assets/figma-fixture-image-reference.png', import.meta.url).href",
     );
     expect(imageArtifact.content).toContain("alt={decorative ? '' : alt}");
     expect(imageArtifact.content).not.toContain('<div');
@@ -596,7 +596,7 @@ describe('Kolibri import/export pipeline', () => {
           id: 'switch',
           name: 'switch',
           kind: 'atom',
-          type: 'component-set',
+          type: 'componentSet',
           pageName: '02-atoms',
           semanticMetadata: {
             'semantic.element': 'label',
@@ -781,6 +781,7 @@ describe('Kolibri import/export pipeline', () => {
       name,
       type: 'FRAME',
       visible: true,
+      semanticMetadata: {},
       style: {},
       vectors: [],
       children,
@@ -842,7 +843,7 @@ describe('Kolibri import/export pipeline', () => {
       type: 'componentSet' as const,
       pageName: '03-molecules',
       semanticMetadata: {},
-      style: { display: 'flex' as const, flexDirection: 'column' as const },
+      style: {},
       variants: [
         {
           id: 'top',
@@ -858,6 +859,7 @@ describe('Kolibri import/export pipeline', () => {
               name: 'bubble',
               type: 'FRAME',
               visible: true,
+              semanticMetadata: {},
               style: { background: '#d9c7a7' },
               vectors: [],
               children: [
@@ -868,6 +870,7 @@ describe('Kolibri import/export pipeline', () => {
                   type: 'TEXT',
                   text: 'Tooltip text',
                   visible: true,
+                  semanticMetadata: {},
                   style: { color: '#ffffff' },
                   vectors: [],
                   children: [],
@@ -881,6 +884,7 @@ describe('Kolibri import/export pipeline', () => {
               type: 'TEXT',
               text: 'Hover me',
               visible: true,
+              semanticMetadata: {},
               style: { color: '#212121' },
               vectors: [],
               children: [],
@@ -998,6 +1002,7 @@ describe('Kolibri import/export pipeline', () => {
       type: 'TEXT',
       text: value,
       visible: true,
+      semanticMetadata: {},
       style: {},
       vectors: [],
       children: [],
@@ -1012,6 +1017,7 @@ describe('Kolibri import/export pipeline', () => {
       name: key,
       type: 'FRAME',
       visible: true,
+      semanticMetadata: {},
       style,
       vectors: [],
       children,
@@ -1084,7 +1090,7 @@ describe('Kolibri import/export pipeline', () => {
           id: 'textarea',
           name: 'textarea',
           kind: 'atom',
-          type: 'component-set',
+          type: 'componentSet',
           pageName: '02-atoms',
           semanticMetadata: {
             'semantic.element': 'textarea',
@@ -1144,6 +1150,7 @@ describe('Kolibri import/export pipeline', () => {
             {
               id: 'heading',
               name: 'heading',
+              componentId: 'heading',
               cssClass: 'heading',
               componentName: 'heading',
               textOverride: 'Moritz',
@@ -1158,6 +1165,7 @@ describe('Kolibri import/export pipeline', () => {
             {
               id: 'navigation',
               name: 'navigation-item',
+              componentId: 'navigation',
               cssClass: 'navigation-item',
               componentName: 'state=default',
               textOverride: 'Home',
@@ -1215,6 +1223,7 @@ describe('Kolibri import/export pipeline', () => {
             {
               id: 'heading',
               name: 'heading',
+              componentId: 'heading',
               cssClass: 'heading',
               componentName: 'heading',
               textOverride: 'Join Moritz',
@@ -1229,6 +1238,7 @@ describe('Kolibri import/export pipeline', () => {
             {
               id: 'field',
               name: 'form-field',
+              componentId: 'field',
               cssClass: 'form-field',
               componentName: 'form-field',
               visible: true,
@@ -1242,6 +1252,7 @@ describe('Kolibri import/export pipeline', () => {
                 {
                   id: 'input',
                   name: 'text-input',
+                  componentId: 'input',
                   cssClass: 'text-input',
                   componentName: 'state=default',
                   textOverride: 'name@example.com',

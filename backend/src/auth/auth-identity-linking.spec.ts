@@ -2,8 +2,6 @@ import type { Repository } from 'typeorm';
 import type { KolibriMetrics } from '../metrics/kolibri-metrics';
 import { UserIdentity, UserReference } from '../persistence/entities';
 import { AuthService } from './auth.service';
-import type { CognitoTokenVerifier } from './cognito-token-verifier';
-import type { CognitoVerifiedEmailReader } from './cognito-verified-email';
 
 const ROW_ID = '9ddf576d-fe24-4d1f-a8b6-ab121823c224';
 
@@ -34,13 +32,17 @@ describe('AuthService identity linking', () => {
   const recordAcceptedToken = jest.fn();
 
   const service = new AuthService(
-    { verify } as CognitoTokenVerifier,
-    { findOne: usersFindOne, upsert, update } as unknown as Repository<UserReference>,
+    { verify },
+    {
+      findOne: usersFindOne,
+      upsert,
+      update,
+    } as unknown as Repository<UserReference>,
     {
       findOne: identityFindOne,
       insert: identityInsert,
     } as unknown as Repository<UserIdentity>,
-    { read } as CognitoVerifiedEmailReader,
+    { read },
     { recordAcceptedToken } as unknown as KolibriMetrics,
   );
 
@@ -63,7 +65,7 @@ describe('AuthService identity linking', () => {
     it('returns the same row for a subject that already has one, and records its verified email', async () => {
       const existing = row();
       usersFindOne.mockResolvedValueOnce(existing);
-      read.mockResolvedValue('owner@oxozon.io');
+      read.mockResolvedValue('owner@example.test');
 
       await expect(signIn('legacy-subject')).resolves.toEqual({
         userReferenceId: ROW_ID,
@@ -71,17 +73,15 @@ describe('AuthService identity linking', () => {
         authTime: undefined,
       });
       expect(update).toHaveBeenCalledWith(
-        { id: ROW_ID, email: expect.anything() },
-        { email: 'owner@oxozon.io' },
+        { id: ROW_ID, email: expect.anything() as unknown },
+        { email: 'owner@example.test' },
       );
       expect(upsert).not.toHaveBeenCalled();
       expect(identityInsert).not.toHaveBeenCalled();
     });
 
     it('does not read Cognito again for a row whose email is already stored', async () => {
-      usersFindOne.mockResolvedValueOnce(
-        row({ email: 'owner@oxozon.io' }),
-      );
+      usersFindOne.mockResolvedValueOnce(row({ email: 'owner@example.test' }));
 
       await expect(signIn('legacy-subject')).resolves.toMatchObject({
         userReferenceId: ROW_ID,
@@ -95,7 +95,7 @@ describe('AuthService identity linking', () => {
         id: 'identity-id',
         userReferenceId: ROW_ID,
         cognitoSub: 'gaulatti-subject',
-        userReference: row({ email: 'owner@oxozon.io' }),
+        userReference: row({ email: 'owner@example.test' }),
       });
 
       await expect(signIn('gaulatti-subject')).resolves.toMatchObject({
@@ -115,25 +115,23 @@ describe('AuthService identity linking', () => {
       identityFindOne.mockResolvedValueOnce({
         userReference: row(),
       });
-      read.mockResolvedValue('owner@oxozon.io');
+      read.mockResolvedValue('owner@example.test');
 
       await expect(signIn('gaulatti-subject')).resolves.toMatchObject({
         userReferenceId: ROW_ID,
       });
       expect(update).toHaveBeenCalledWith(
-        { id: ROW_ID, email: expect.anything() },
-        { email: 'owner@oxozon.io' },
+        { id: ROW_ID, email: expect.anything() as unknown },
+        { email: 'owner@example.test' },
       );
     });
   });
 
   describe('verified-email linking', () => {
     it('links a first gaulatti sign-in to the existing row with the same verified email', async () => {
-      const existing = row({ email: 'owner@oxozon.io' });
-      read.mockResolvedValue('owner@oxozon.io');
-      usersFindOne
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce(existing);
+      const existing = row({ email: 'owner@example.test' });
+      read.mockResolvedValue('owner@example.test');
+      usersFindOne.mockResolvedValueOnce(null).mockResolvedValueOnce(existing);
 
       await expect(signIn('gaulatti-subject')).resolves.toEqual({
         userReferenceId: ROW_ID,
@@ -141,7 +139,7 @@ describe('AuthService identity linking', () => {
         authTime: undefined,
       });
       expect(usersFindOne).toHaveBeenLastCalledWith({
-        where: { email: 'owner@oxozon.io' },
+        where: { email: 'owner@example.test' },
       });
       expect(identityInsert).toHaveBeenCalledWith({
         userReferenceId: ROW_ID,
@@ -152,16 +150,18 @@ describe('AuthService identity linking', () => {
     });
 
     it('creates a row with the verified email when no row holds it', async () => {
-      read.mockResolvedValue('new@oxozon.io');
+      read.mockResolvedValue('new@example.test');
       usersFindOne
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce(row({ cognitoSub: 'new-subject', email: 'new@oxozon.io' }));
+        .mockResolvedValueOnce(
+          row({ cognitoSub: 'new-subject', email: 'new@example.test' }),
+        );
 
       await signIn('new-subject');
 
       expect(upsert).toHaveBeenCalledWith(
-        { cognitoSub: 'new-subject', email: 'new@oxozon.io' },
+        { cognitoSub: 'new-subject', email: 'new@example.test' },
         { conflictPaths: ['cognitoSub'], skipUpdateIfNoValuesChanged: true },
       );
       expect(identityInsert).not.toHaveBeenCalled();
@@ -172,15 +172,15 @@ describe('AuthService identity linking', () => {
     it('never links on an unverified email: no verified email means a new row without one', async () => {
       // GetUser reports the email unverified, so the reader returns nothing.
       read.mockResolvedValue(undefined);
-      usersFindOne.mockResolvedValueOnce(null).mockResolvedValueOnce(
-        row({ cognitoSub: 'unverified-subject' }),
-      );
+      usersFindOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(row({ cognitoSub: 'unverified-subject' }));
 
       await signIn('unverified-subject');
 
       expect(usersFindOne).toHaveBeenCalledTimes(2);
       expect(usersFindOne).not.toHaveBeenCalledWith({
-        where: { email: expect.anything() },
+        where: { email: expect.anything() as unknown },
       });
       expect(identityInsert).not.toHaveBeenCalled();
       expect(upsert).toHaveBeenCalledWith(
@@ -190,7 +190,7 @@ describe('AuthService identity linking', () => {
     });
 
     it('does not merge a second person: a row with another stored email is left unchanged', async () => {
-      const own = row({ cognitoSub: 'person-b', email: 'b@oxozon.io' });
+      const own = row({ cognitoSub: 'person-b', email: 'b@example.test' });
       usersFindOne.mockResolvedValueOnce(own);
 
       await expect(signIn('person-b')).resolves.toMatchObject({
@@ -203,7 +203,7 @@ describe('AuthService identity linking', () => {
 
     it('stores nothing when the verified email is already held by another row (update collision)', async () => {
       usersFindOne.mockResolvedValueOnce(row());
-      read.mockResolvedValue('taken@oxozon.io');
+      read.mockResolvedValue('taken@example.test');
       update.mockRejectedValue(uniqueViolation());
 
       await expect(signIn('legacy-subject')).resolves.toMatchObject({
@@ -214,7 +214,7 @@ describe('AuthService identity linking', () => {
 
     it('treats a driver-level unique violation on update the same way', async () => {
       usersFindOne.mockResolvedValueOnce(row());
-      read.mockResolvedValue('taken@oxozon.io');
+      read.mockResolvedValue('taken@example.test');
       update.mockRejectedValue({ driverError: { code: '23505' } });
 
       await expect(signIn('legacy-subject')).resolves.toMatchObject({
@@ -224,7 +224,7 @@ describe('AuthService identity linking', () => {
 
     it('rethrows an update failure that is not a unique violation', async () => {
       usersFindOne.mockResolvedValueOnce(row());
-      read.mockResolvedValue('owner@oxozon.io');
+      read.mockResolvedValue('owner@example.test');
       update.mockRejectedValue(new Error('connection lost'));
 
       await expect(signIn('legacy-subject')).rejects.toThrow('connection lost');
@@ -232,19 +232,21 @@ describe('AuthService identity linking', () => {
 
     it('rethrows an update failure without an error code', async () => {
       usersFindOne.mockResolvedValueOnce(row());
-      read.mockResolvedValue('owner@oxozon.io');
+      read.mockResolvedValue('owner@example.test');
       update.mockRejectedValue(undefined);
 
       await expect(signIn('legacy-subject')).rejects.toBeUndefined();
     });
 
     it('creates the subject without the email when the email is held elsewhere (insert collision)', async () => {
-      read.mockResolvedValue('taken@oxozon.io');
+      read.mockResolvedValue('taken@example.test');
       usersFindOne
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(row({ cognitoSub: 'fresh-subject' }));
-      upsert.mockRejectedValueOnce(uniqueViolation()).mockResolvedValueOnce(undefined);
+      upsert
+        .mockRejectedValueOnce(uniqueViolation())
+        .mockResolvedValueOnce(undefined);
 
       await expect(signIn('fresh-subject')).resolves.toMatchObject({
         cognitoSub: 'fresh-subject',
@@ -257,11 +259,13 @@ describe('AuthService identity linking', () => {
     });
 
     it('rethrows a creation failure that is not a unique violation', async () => {
-      read.mockResolvedValue('new@oxozon.io');
+      read.mockResolvedValue('new@example.test');
       usersFindOne.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
       upsert.mockRejectedValue(new Error('database unavailable'));
 
-      await expect(signIn('new-subject')).rejects.toThrow('database unavailable');
+      await expect(signIn('new-subject')).rejects.toThrow(
+        'database unavailable',
+      );
       expect(upsert).toHaveBeenCalledTimes(1);
     });
 
@@ -281,7 +285,7 @@ describe('AuthService identity linking', () => {
   });
 
   it('records one accepted token for the pool the token came from', async () => {
-    usersFindOne.mockResolvedValueOnce(row({ email: 'owner@oxozon.io' }));
+    usersFindOne.mockResolvedValueOnce(row({ email: 'owner@example.test' }));
 
     await signIn('legacy-subject', 'legacy');
 

@@ -107,7 +107,7 @@ export function Paragraph({ children = '${esc(str(c, 'content.text', c.defaultTe
   private image(c: ImportedComponent): string {
     const imageReference = componentImageReference(c);
     const defaultSource = imageReference
-      ? `new URL('../assets/figma-${imageReference}.png', import.meta.url).href`
+      ? `new URL('../../assets/figma-${imageReference}.png', import.meta.url).href`
       : `'${esc(str(c, 'prop.src', ''))}'`;
     return `import type { ImgHTMLAttributes } from 'react';
 export type ImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'alt'> & { alt?: string; decorative?: boolean; objectFit?: 'contain' | 'cover' | 'fill' | 'none' | 'scale-down' };
@@ -186,15 +186,19 @@ export function Icon({ name = '${variantDefault(c, 'icon', 'arrow-right')}', siz
   }
 
   private checkbox(c: ImportedComponent): string {
-    return `import { useEffect, useRef } from 'react';
-import type { InputHTMLAttributes } from 'react';
+    return `import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, InputHTMLAttributes } from 'react';
 import { Check } from 'lucide-react';
 export type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { state?: ${variantUnion(c, 'state')}; indeterminate?: boolean; label?: string };
-export function Checkbox({ state = '${variantDefault(c, 'state', 'unchecked')}', indeterminate = ${bool(c, 'prop.indeterminate', false)}, checked, disabled, label = '${esc(str(c, 'accessibility.label', 'Checkbox'))}', className, ...props }: CheckboxProps) {
+export function Checkbox({ state = '${variantDefault(c, 'state', 'unchecked')}', indeterminate = ${bool(c, 'prop.indeterminate', false)}, checked, defaultChecked = state === 'checked', disabled, label = '${esc(str(c, 'accessibility.label', 'Checkbox'))}', onChange, className, ...props }: CheckboxProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [internalChecked, setInternalChecked] = useState(Boolean(defaultChecked));
   const mixed = indeterminate || state === 'indeterminate';
+  const currentChecked = checked ?? internalChecked;
+  const visualState = state === 'disabled' ? state : mixed ? 'indeterminate' : currentChecked ? 'checked' : 'unchecked';
   useEffect(() => { if (inputRef.current) inputRef.current.indeterminate = mixed; }, [mixed]);
-  return <label className={\`kolibri-checkbox kolibri-checkbox--state-\${state}\${className ? ' ' + className : ''}\`}><input ref={inputRef} type="checkbox" checked={checked ?? state === 'checked'} disabled={disabled || state === 'disabled'} aria-checked={mixed ? 'mixed' : undefined} aria-label={label} {...props} />{state === 'checked' ? <Check className="kolibri-checkbox__icon" size={14} aria-hidden="true" /> : null}{mixed ? <span className="kolibri-checkbox__indeterminate" aria-hidden="true" /> : null}</label>;
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => { if (checked === undefined) setInternalChecked(event.target.checked); onChange?.(event); };
+  return <label className={\`kolibri-checkbox kolibri-checkbox--state-\${visualState}\${className ? ' ' + className : ''}\`}><input ref={inputRef} type="checkbox" checked={currentChecked} disabled={disabled || state === 'disabled'} aria-checked={mixed ? 'mixed' : undefined} aria-label={label} onChange={handleChange} {...props} />{visualState === 'checked' ? <Check className="kolibri-checkbox__icon" size={14} aria-hidden="true" /> : null}{visualState === 'indeterminate' ? <span className="kolibri-checkbox__indeterminate" aria-hidden="true" /> : null}</label>;
 }
 `;
   }
@@ -278,7 +282,7 @@ export function Select({ state = '${variantDefault(c, 'state', 'default')}', nam
   private avatar(c: ImportedComponent): string {
     const imageReference = componentImageReference(c);
     const defaultSource = imageReference
-      ? `new URL('../assets/figma-${imageReference}.png', import.meta.url).href`
+      ? `new URL('../../assets/figma-${imageReference}.png', import.meta.url).href`
       : `''`;
     return `export type AvatarProps = { content?: ${variantUnion(c, 'content')}; src?: string; alt?: string; initials?: string; decorative?: boolean; className?: string };
 const defaultSource = ${defaultSource};

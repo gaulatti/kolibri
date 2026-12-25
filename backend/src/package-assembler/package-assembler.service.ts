@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { GeneratedArtifact } from '../figma-importer/figma-importer.types';
+import { finishGeneratedSource } from './generated-source';
 
 export type PackageAssemblyInput = {
   packageName: string;
@@ -15,9 +16,16 @@ export type PackageAssemblyInput = {
 
 @Injectable()
 export class PackageAssemblerService {
-  assemblePackage(input: PackageAssemblyInput): GeneratedArtifact[] {
+  /**
+   * Lays out the package. Assets and styles sit at the package root because
+   * `src` and `dist` are both one level below it, so one copy serves the source,
+   * the compiled output, and Storybook.
+   */
+  async assemblePackage(
+    input: PackageAssemblyInput,
+  ): Promise<GeneratedArtifact[]> {
     const root = input.packageDirectoryName;
-    return [
+    return finishGeneratedSource([
       {
         path: `${root}/package.json`,
         content: this.packageJson(
@@ -52,39 +60,22 @@ export class PackageAssemblerService {
             : "export * from './components';\n",
       },
       {
-        path: `${root}/src/styles/kolibri.css`,
+        path: `${root}/styles/kolibri.css`,
         content: input.cssArtifact.content,
       },
-      ...(input.generationContract === 'composable-v1'
-        ? [
-            {
-              path: `${root}/styles/kolibri.css`,
-              content: input.cssArtifact.content,
-            },
-            ...input.reactArtifacts
-              .filter((artifact) => artifact.path === 'kolibri.manifest.json')
-              .map((artifact) => ({
-                path: `${root}/kolibri.manifest.json`,
-                content: artifact.content,
-              })),
-            ...(input.assetArtifacts ?? []).map((artifact) => ({
-              path: `${root}/${artifact.path}`,
-              content: artifact.content,
-              encoding: artifact.encoding,
-            })),
-          ]
-        : []),
-      ...input.reactArtifacts.map((artifact) => ({
-        path: `${root}/src/${artifact.path}`,
-        content: artifact.content,
-        encoding: artifact.encoding,
-      })),
+      ...input.reactArtifacts.flatMap((artifact) => {
+        if (artifact.path !== 'kolibri.manifest.json') {
+          return { ...artifact, path: `${root}/src/${artifact.path}` };
+        }
+        return input.generationContract === 'composable-v1'
+          ? { ...artifact, path: `${root}/${artifact.path}` }
+          : [];
+      }),
       ...(input.assetArtifacts ?? []).map((artifact) => ({
-        path: `${root}/src/${artifact.path}`,
-        content: artifact.content,
-        encoding: artifact.encoding,
+        ...artifact,
+        path: `${root}/${artifact.path}`,
       })),
-    ];
+    ]);
   }
 
   private packageJson(
@@ -108,26 +99,21 @@ export class PackageAssemblerService {
             types: './dist/index.d.ts',
             import: './dist/index.js',
           },
-          './styles/kolibri.css':
-            generationContract === 'composable-v1'
-              ? './styles/kolibri.css'
-              : './src/styles/kolibri.css',
+          './styles/kolibri.css': './styles/kolibri.css',
           ...(generationContract === 'composable-v1'
             ? { './manifest': './kolibri.manifest.json' }
             : {}),
         },
-        files:
-          generationContract === 'composable-v1'
-            ? [
-                'dist',
-                'styles',
-                'assets',
-                'src',
-                '.storybook',
-                'README.md',
-                'kolibri.manifest.json',
-              ]
-            : ['dist', 'src', '.storybook'],
+        files: [
+          'dist',
+          'styles',
+          'assets',
+          'src',
+          '.storybook',
+          ...(generationContract === 'composable-v1'
+            ? ['kolibri.manifest.json']
+            : []),
+        ],
         sideEffects: ['**/*.css'],
         scripts: {
           build: 'tsc -p tsconfig.json',
@@ -200,7 +186,7 @@ export default config;
 
   private storybookPreview(): string {
     return `import type { Preview } from '@storybook/react-vite';
-import '../src/styles/kolibri.css';
+import '../styles/kolibri.css';
 
 const preview: Preview = {
   parameters: {

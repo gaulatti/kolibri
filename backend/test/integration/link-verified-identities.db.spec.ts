@@ -49,7 +49,7 @@ describe('verified-identity migration (integration)', () => {
   it('lets many rows have no email, and holds each verified email in at most one row', async () => {
     await insertUser(`null-a-${Date.now()}`, null);
     await insertUser(`null-b-${Date.now()}`, null);
-    const email = `owner-${Date.now()}@oxozon.io`;
+    const email = `owner-${Date.now()}@example.test`;
     await insertUser(`verified-${Date.now()}`, email);
 
     await expect(

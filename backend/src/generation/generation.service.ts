@@ -20,14 +20,14 @@ import {
 } from '../metrics/kolibri-metrics';
 import { ReactExporterService } from '../exporters/react/react-exporter.service';
 import { FigmaImporterService } from '../figma-importer/figma-importer.service';
-import type { Diagnostic } from '../figma-importer/figma-importer.types';
+
 import { derivePackageDirectoryName } from '../package-assembler/generated-package-config';
 import { PackageAssemblerService } from '../package-assembler/package-assembler.service';
-import { NpmPublicationService } from '../npm-publication/npm-publication.service';
 import {
-  safeErrorMetadata,
-  sanitizeLogText,
-} from '../observability/safe-error';
+  NpmPublicationService,
+  type PreparedNpmPackage,
+} from '../npm-publication/npm-publication.service';
+import { safeErrorMetadata } from '../observability/safe-error';
 import {
   DesignSystem,
   GenerationRun,
@@ -43,6 +43,15 @@ import {
 } from '../storage/generation-storage';
 import { GenerationEventsService } from './generation-events.service';
 import {
+  ACTIVE_RUN_LIMIT_SUMMARY,
+  figmaFailure,
+  SAFE_FAILURE_SUMMARY,
+  SAFE_INTERRUPTED_SUMMARY,
+  safeDiagnosticMessage,
+  safeOperationalFailure,
+  safePublicationFailureSummary,
+} from './generation-failures';
+import {
   GENERATION_TASK_SCHEDULER,
   type GenerationTaskScheduler,
 } from './generation-task.scheduler';
@@ -55,15 +64,6 @@ import {
   maxActiveRunsPerUser,
   runLeaseMilliseconds,
 } from './generation-limits';
-
-const SAFE_FAILURE_SUMMARY =
-  'Generation failed. Check the design-system configuration and try again.';
-const SAFE_INTERRUPTED_SUMMARY =
-  'GENERATION_INTERRUPTED — Generation was interrupted before it completed. Start it again.';
-const ACTIVE_RUN_LIMIT_SUMMARY =
-  'Too many generations are already in progress. Wait for one to finish and try again.';
-const SAFE_PUBLICATION_FAILURE_SUMMARY =
-  'The package was generated, but npm publication failed. Check the npm configuration and try again.';
 
 type GenerationExecutionConfiguration = DesignSystemRuntimeConfiguration & {
   package: DesignSystemRuntimeConfiguration['package'] & {
@@ -377,102 +377,51 @@ export class GenerationService implements OnApplicationBootstrap {
         runtime.package.name,
       );
       if (!packageDirectoryName) throw new Error('Invalid package directory');
-      const preparePackage = async (packageVersion: string) => {
-        await this.events.record(
-          run.id,
-          GENERATION_PHASES.GENERATING,
-          'Generating the design-system package.',
-        );
-        operation = 'assembling_package';
-        const packageArtifacts = this.packageAssembler.assemblePackage({
-          packageName: runtime.package.name,
-          packageVersion,
-          packageRegistry: runtime.package.registry,
-          packageDirectoryName,
-          packageDescription: run.designSystem.description,
-          cssArtifact: {
-            path: 'styles/kolibri.css',
-            content: this.cssExporter.generateCss(normalized),
-          },
-          reactArtifacts: this.reactExporter.generateComponents(
-            normalized,
-            run.generationContract,
-          ),
-          generationContract: run.generationContract,
-          assetArtifacts: imageArtifacts,
-        });
-        await this.events.record(
-          run.id,
-          GENERATION_PHASES.STORING,
-          'Storing generated artifacts and the source snapshot.',
-        );
-        operation = 'storing_package';
-        const packageArchiveName = `${packageDirectoryName}-${packageVersion}`;
-        const storedPackage = await this.storage.storePackageArtifacts(
-          run.id,
-          packageArchiveName,
-          packageArtifacts,
-        );
-        run.packageVersion = packageVersion;
-        run.artifactCount = storedPackage.artifactCount;
-        run.artifactReference = storedPackage.reference;
-        await this.runs.save(run);
-        return { packageDirectoryName, artifacts: packageArtifacts };
-      };
+      await this.events.record(
+        run.id,
+        GENERATION_PHASES.GENERATING,
+        'Generating the design-system package.',
+      );
+      operation = 'assembling_package';
+      const packageArtifacts = await this.packageAssembler.assemblePackage({
+        packageName: runtime.package.name,
+        packageVersion: run.packageVersion,
+        packageRegistry: runtime.package.registry,
+        packageDirectoryName,
+        packageDescription: run.designSystem.description,
+        cssArtifact: {
+          path: 'styles/kolibri.css',
+          content: this.cssExporter.generateCss(normalized),
+        },
+        reactArtifacts: this.reactExporter.generateComponents(
+          normalized,
+          run.generationContract,
+        ),
+        generationContract: run.generationContract,
+        assetArtifacts: imageArtifacts,
+      });
+      await this.events.record(
+        run.id,
+        GENERATION_PHASES.STORING,
+        'Storing generated artifacts and the source snapshot.',
+      );
+      operation = 'storing_package';
+      const packageArchiveName = `${packageDirectoryName}-${run.packageVersion}`;
+      const storedPackage = await this.storage.storePackageArtifacts(
+        run.id,
+        packageArchiveName,
+        packageArtifacts,
+      );
+      run.artifactCount = storedPackage.artifactCount;
+      run.artifactReference = storedPackage.reference;
+      await this.runs.save(run);
 
-      const prepared = await preparePackage(run.packageVersion);
       if (run.publishRequested && runtime.npm?.token) {
-        try {
-          await this.events.record(
-            run.id,
-            GENERATION_PHASES.PUBLISHING,
-            `Publishing ${run.packageName}@${run.packageVersion} to npm.`,
-          );
-          operation = 'publishing_npm_package';
-          const publishedVersion = await this.npmPublication.publishVersion(
-            {
-              version: run.packageVersion,
-              token: runtime.npm.token,
-            },
-            prepared,
-          );
-          run.publishedAt = new Date();
-          run.publicationFailureSummary = null;
-          run.designSystem.lastPublishedVersion = publishedVersion;
-          await this.designSystems.save(run.designSystem);
-          try {
-            await this.secrets.updatePackageVersion(
-              run.designSystemId,
-              publishedVersion,
-            );
-          } catch (error) {
-            this.logger.warn({
-              event: 'published_version_secret_sync_failed',
-              runId: run.id,
-              designSystemId: run.designSystemId,
-              ...safeErrorMetadata(error, runtimeRedactions(runtime)),
-            });
-          }
-        } catch (error) {
-          run.publicationFailureSummary = safePublicationFailureSummary(
-            error,
-            runtimeRedactions(runtime),
-          );
-          this.logger.error({
-            event: 'npm_publication_failed',
-            runId: run.id,
-            designSystemId: run.designSystemId,
-            packageName: run.packageName,
-            packageVersion: run.packageVersion,
-            registry: runtime.package.registry,
-            ...safeErrorMetadata(error, runtimeRedactions(runtime)),
-          });
-          await this.events.record(
-            run.id,
-            GENERATION_PHASES.PUBLICATION_FAILED,
-            run.publicationFailureSummary,
-          );
-        }
+        operation = 'publishing_npm_package';
+        await this.publish(run, runtime, runtime.npm.token, {
+          packageDirectoryName,
+          artifacts: packageArtifacts,
+        });
       }
 
       run.status = GenerationRunStatus.SUCCEEDED;
@@ -518,6 +467,65 @@ export class GenerationService implements OnApplicationBootstrap {
     }
   }
 
+  /** Publishes the package. A refusal is recorded on the run, which still succeeds. */
+  private async publish(
+    run: GenerationRun,
+    runtime: GenerationExecutionConfiguration,
+    token: string,
+    prepared: PreparedNpmPackage,
+  ): Promise<void> {
+    try {
+      await this.events.record(
+        run.id,
+        GENERATION_PHASES.PUBLISHING,
+        `Publishing ${run.packageName}@${run.packageVersion} to npm.`,
+      );
+      const publishedVersion = await this.npmPublication.publishVersion(
+        {
+          version: run.packageVersion,
+          token,
+        },
+        prepared,
+      );
+      run.publishedAt = new Date();
+      run.publicationFailureSummary = null;
+      run.designSystem.lastPublishedVersion = publishedVersion;
+      await this.designSystems.save(run.designSystem);
+      try {
+        await this.secrets.updatePackageVersion(
+          run.designSystemId,
+          publishedVersion,
+        );
+      } catch (error) {
+        this.logger.warn({
+          event: 'published_version_secret_sync_failed',
+          runId: run.id,
+          designSystemId: run.designSystemId,
+          ...safeErrorMetadata(error, runtimeRedactions(runtime)),
+        });
+      }
+    } catch (error) {
+      run.publicationFailureSummary = safePublicationFailureSummary(
+        error,
+        runtimeRedactions(runtime),
+      );
+      this.logger.error({
+        event: 'npm_publication_failed',
+        runId: run.id,
+        designSystemId: run.designSystemId,
+        packageName: run.packageName,
+        packageVersion: run.packageVersion,
+        registry: runtime.package.registry,
+        ...safeErrorMetadata(error, runtimeRedactions(runtime)),
+      });
+      await this.events.record(
+        run.id,
+        GENERATION_PHASES.PUBLICATION_FAILED,
+        run.publicationFailureSummary,
+      );
+    }
+  }
+
   private recordRunOutcome(
     result: GenerationRunResult,
     processStartedAt: number,
@@ -554,111 +562,8 @@ export class GenerationService implements OnApplicationBootstrap {
   }
 }
 
-const FIGMA_TOKEN_STEPS =
-  "Create a new personal access token in Figma (Settings → Security → Personal access tokens, with read access to file content) and save it in this design system's settings.";
-
-/**
- * Names a Figma refusal the person can act on, from Figma's status and its
- * sanitized response body. Undefined for any other failure.
- */
-export function figmaFailure(error: unknown): string | undefined {
-  if (!(error instanceof Error) || error.name !== 'FigmaRequestError') {
-    return undefined;
-  }
-  const { statusCode, stderr } = error as Error & {
-    statusCode?: number;
-    stderr?: string;
-  };
-  const detail = (stderr ?? '').toLowerCase();
-  if (
-    (statusCode === 401 || statusCode === 403) &&
-    detail.includes('expired')
-  ) {
-    return `FIGMA_TOKEN_EXPIRED — The Figma access token has expired. ${FIGMA_TOKEN_STEPS}`;
-  }
-  if (
-    statusCode === 401 ||
-    (statusCode === 403 && detail.includes('invalid token'))
-  ) {
-    return `FIGMA_TOKEN_INVALID — Figma does not accept the saved access token. ${FIGMA_TOKEN_STEPS}`;
-  }
-  if (statusCode === 403) {
-    return "FIGMA_ACCESS_DENIED — The saved Figma access token cannot open this file. Use a token from a Figma account that can view the file, or a token with read access to file content, and save it in this design system's settings.";
-  }
-  if (statusCode === 404) {
-    return "FIGMA_FILE_NOT_FOUND — Figma has no file with the saved file key. Check the Figma file URL in this design system's settings.";
-  }
-  if (statusCode === 429) {
-    return 'FIGMA_RATE_LIMITED — Figma is limiting requests for this token. Try again in a few minutes.';
-  }
-  return undefined;
-}
-
-function safeOperationalFailure(operation: string): string {
-  const failures: Record<string, string> = {
-    loading_figma_file:
-      'SOURCE_RETRIEVAL_FAILED — The Figma file could not be retrieved.',
-    storing_raw_snapshot:
-      'STORAGE_FAILED — The source snapshot could not be stored.',
-    normalizing:
-      'NORMALIZATION_FAILED — The Figma file could not be normalized.',
-    persisting_diagnostics:
-      'DIAGNOSTIC_STORAGE_FAILED — Generation diagnostics could not be stored.',
-    loading_figma_images:
-      'FIGMA_IMAGE_RETRIEVAL_FAILED — Figma image assets could not be retrieved.',
-    assembling_package:
-      'PACKAGE_GENERATION_FAILED — The package could not be assembled.',
-    storing_package:
-      'STORAGE_FAILED — The generated package could not be stored.',
-    persisting_success:
-      'GENERATION_STATE_FAILED — The completed generation could not be saved.',
-  };
-  return (
-    failures[operation] ??
-    'GENERATION_RUNTIME_FAILED — Generation stopped unexpectedly.'
-  );
-}
-
 function runtimeRedactions(
   runtime: DesignSystemRuntimeConfiguration,
 ): Array<string | undefined> {
   return [runtime.figma.accessToken, runtime.npm?.token];
-}
-
-function safePublicationFailureSummary(
-  error: unknown,
-  redactions: Array<string | undefined>,
-): string {
-  const metadata = safeErrorMetadata(error, redactions);
-  const detail = metadata.stderr ?? metadata.stdout ?? metadata.errorMessage;
-  if (!detail) return SAFE_PUBLICATION_FAILURE_SUMMARY;
-  return sanitizeLogText(
-    `The package was generated, but npm publication failed. ${detail}`,
-    redactions,
-    1_000,
-  );
-}
-
-function safeDiagnosticMessage(diagnostic: Diagnostic): string {
-  const details = [
-    cleanDiagnosticText(diagnostic.code) || 'GENERATION_DIAGNOSTIC',
-    cleanDiagnosticText(diagnostic.message) || 'Generation diagnostic',
-    diagnostic.component
-      ? `Component: ${cleanDiagnosticText(diagnostic.component)}`
-      : null,
-    diagnostic.nodeId
-      ? `Node: ${cleanDiagnosticText(diagnostic.nodeId)}`
-      : null,
-  ].filter((value): value is string => Boolean(value));
-  return details.join(' — ').slice(0, 1000);
-}
-
-function cleanDiagnosticText(value: string): string {
-  return [...value]
-    .map((character) => {
-      const codePoint = character.codePointAt(0) as number;
-      return codePoint <= 31 || codePoint === 127 ? ' ' : character;
-    })
-    .join('')
-    .trim();
 }

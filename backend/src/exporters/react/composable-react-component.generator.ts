@@ -223,7 +223,7 @@ ${defaultAttributes}      {...rootProps}
     if (rootElement === 'img') {
       const imageReference = componentImageReference(component);
       const source = imageReference
-        ? `new URL('../../assets/figma-${attr(imageReference)}.png', import.meta.url).href`
+        ? `new URL('../../../assets/figma-${attr(imageReference)}.png', import.meta.url).href`
         : "''";
       const alt =
         component.semanticMetadata['accessibility.decorative'] === true
